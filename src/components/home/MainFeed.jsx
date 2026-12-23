@@ -99,7 +99,7 @@ export const MainFeed = ({
   onArticleClick,
   onOpenCreatePost,
 }) => {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const navigate = useNavigate();
 
   // Sort mode parameter passed to backend (defaults according to route)
@@ -651,6 +651,7 @@ export const MainFeed = ({
   // Note: Downvotes are recorded in the database and utilized by the ML virality and feed ranking algorithms,
   // but do not subtract from or show in the displayed upvotes count (which remains non-negative).
   const handleVote = async (postId, direction) => {
+    if (!requireAuth(direction === 1 ? 'upvote posts' : 'downvote posts')) return;
     const currentVote = userVotes[postId] || null;
     let nextVote = null;
     let upvoteDiff = 0;
@@ -726,6 +727,7 @@ export const MainFeed = ({
 
   // Toggle Save handler with real MongoDB Atlas persistence
   const handleSaveToggle = async (postId, post) => {
+    if (!requireAuth('save posts')) return;
     if (onToggleSave) {
       onToggleSave(postId, post);
       return;
@@ -837,6 +839,7 @@ export const MainFeed = ({
   // Follow / Unfollow User (Author) with real database persistence & ML score boost
   const handleToggleFollowAuthor = async (targetAuthor) => {
     if (!targetAuthor) return;
+    if (!requireAuth(`follow u/${targetAuthor}`)) return;
     const isCurrentlyFollowed = followedAuthors.includes(targetAuthor);
 
     // Optimistic state toggle
@@ -869,6 +872,7 @@ export const MainFeed = ({
   // Follow / Unfollow Post Notifications
   const handleToggleFollowPost = async (postId) => {
     if (!postId) return;
+    if (!requireAuth('follow post updates')) return;
     const isCurrentlyFollowed = followedPostIds.includes(postId);
 
     setFollowedPostIds((prev) =>
@@ -902,14 +906,16 @@ export const MainFeed = ({
 
   // Open Award Picker Modal
   const handleOpenAwardModal = (post) => {
+    setOpenMenuPostId(null);
+    if (!requireAuth('give awards')) return;
     setAwardModalPost(post);
     setSelectedAwardType('gold');
-    setOpenMenuPostId(null);
   };
 
   // Submit Post Award (Silver, Gold, Platinum, Helpful, Insightful, Rocket)
   const handleSubmitAward = async () => {
     if (!awardModalPost || !selectedAwardType) return;
+    if (!requireAuth('give awards')) return;
     setIsAwarding(true);
 
     const awardDef = AWARDS_CATALOG.find((a) => a.type === selectedAwardType) || AWARDS_CATALOG[1];
@@ -982,8 +988,9 @@ export const MainFeed = ({
   // Show fewer posts like this: online Bayesian negative signal damping
   const handleShowFewer = async (post) => {
     if (!post?.id) return;
-    setHiddenPostIds((prev) => [...prev, post.id]);
     setOpenMenuPostId(null);
+    if (!requireAuth('personalize your feed preferences')) return;
+    setHiddenPostIds((prev) => [...prev, post.id]);
     showToast(`Tuning algorithm: damping topics and ${post.deskName || post.category || 'desk'}`);
 
     try {
@@ -996,8 +1003,9 @@ export const MainFeed = ({
   // Hide post permanently from current user's feed
   const handleHidePost = async (post) => {
     if (!post?.id) return;
-    setHiddenPostIds((prev) => [...prev, post.id]);
     setOpenMenuPostId(null);
+    if (!requireAuth('hide posts from your feed')) return;
+    setHiddenPostIds((prev) => [...prev, post.id]);
     showToast('Post hidden from your feed');
 
     try {
@@ -1034,15 +1042,17 @@ export const MainFeed = ({
 
   // Open Report Modal
   const handleOpenReportModal = (post) => {
+    setOpenMenuPostId(null);
+    if (!requireAuth('report posts')) return;
     setReportModalPost(post);
     setReportReason('misinformation');
     setReportDetails('');
-    setOpenMenuPostId(null);
   };
 
   // Submit Report with editorial violation category
   const handleSubmitReport = async () => {
     if (!reportModalPost || !reportReason) return;
+    if (!requireAuth('report posts')) return;
     setIsReporting(true);
 
     try {

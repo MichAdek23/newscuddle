@@ -8,7 +8,7 @@ import { CreatePostModal } from '../home/CreatePostModal';
 import { InboxDrawer } from '../home/InboxDrawer';
 
 export const MainLayout = () => {
-  const { user, updateUser } = useAuth();
+  const { user, isAuthenticated, updateUser, requireAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,7 +21,11 @@ export const MainLayout = () => {
 
   useEffect(() => {
     const userId = user?.id || user?._id;
-    if (!userId) return;
+    if (!userId) {
+      setHasUnreadInbox(false);
+      setMobileInboxActive(false);
+      return;
+    }
     let active = true;
     Promise.all([
       inboxApi.getNotifications().catch(() => ({ unreadCount: 0 })),
@@ -167,6 +171,12 @@ export const MainLayout = () => {
   useEffect(() => {
     let isMounted = true;
     const userId = user?.id || user?._id;
+    if (!userId) {
+      setUserDeskIds([]);
+      setPinnedDeskIds([]);
+      setCustomCommunities([]);
+      return;
+    }
     if (userId) {
       communityApi
         .getUserState(userId)
@@ -212,15 +222,17 @@ export const MainLayout = () => {
   useEffect(() => {
     let isMounted = true;
     const userId = user?.id || user?._id;
-    if (userId) {
-      feedApi.getSavedPosts()
-        .then((res) => {
-          if (isMounted && res?.items && Array.isArray(res.items)) {
-            setSavedPosts(res.items);
-          }
-        })
-        .catch(() => {});
+    if (!userId) {
+      setSavedPosts([]);
+      return;
     }
+    feedApi.getSavedPosts()
+      .then((res) => {
+        if (isMounted && res?.items && Array.isArray(res.items)) {
+          setSavedPosts(res.items);
+        }
+      })
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
@@ -239,6 +251,7 @@ export const MainLayout = () => {
   // Toggle Join Desk Handler (Synchronizes across Sidebar, MainFeed, and MongoDB)
   const handleToggleJoinDesk = async (deskId) => {
     if (!deskId) return;
+    if (!requireAuth('join or leave communities')) return;
     const isJoined = userDeskIds.includes(deskId);
     const nextDesks = isJoined
       ? userDeskIds.filter((id) => id !== deskId)
@@ -280,6 +293,7 @@ export const MainLayout = () => {
   // Toggle Pin for a desk or custom community (Synchronizes directly with MongoDB)
   const handleTogglePin = (deskId) => {
     if (!deskId) return;
+    if (!requireAuth('pin communities to your sidebar')) return;
     const isPinned = pinnedDeskIds.includes(deskId);
     const next = isPinned
       ? pinnedDeskIds.filter((id) => id !== deskId)
@@ -300,6 +314,7 @@ export const MainLayout = () => {
 
   // Create new custom community (Saved directly to MongoDB Atlas)
   const handleCreateCommunity = async (newCommData) => {
+    if (!requireAuth('create a community')) return null;
     const userId = user?.id || user?._id;
     try {
       const payload = {
@@ -351,6 +366,7 @@ export const MainLayout = () => {
 
   // Delete custom community (Deleted directly from MongoDB Atlas)
   const handleDeleteCommunity = async (commId) => {
+    if (!requireAuth('delete a community')) return;
     const userId = user?.id || user?._id;
     try {
       await communityApi.deleteCommunity(commId, userId);
@@ -364,6 +380,7 @@ export const MainLayout = () => {
   };
 
   const handleToggleSave = (idOrPost, postData) => {
+    if (!requireAuth('save posts')) return;
     const resolvedId = typeof idOrPost === 'object' ? (idOrPost?.id || idOrPost?._id) : idOrPost;
     const resolvedData = typeof idOrPost === 'object' ? idOrPost : postData;
     if (!resolvedId) return;
@@ -415,6 +432,7 @@ export const MainLayout = () => {
   const [createPostDefaultCommunity, setCreatePostDefaultCommunity] = useState(null);
 
   const handleOpenCreatePost = (defaultComm = null) => {
+    if (!requireAuth('create a post')) return;
     let commTarget = null;
     if (typeof defaultComm === 'string') {
       commTarget = defaultComm;
@@ -594,6 +612,7 @@ export const MainLayout = () => {
               type="button"
               className={`mobile-bottom-nav-item ${isInboxActive ? 'active' : ''}`}
               onClick={() => {
+                if (!requireAuth('view notifications and messages')) return;
                 setHasUnreadInbox(false);
                 setMobileInboxActive((prev) => !prev);
               }}
@@ -638,6 +657,7 @@ export const MainLayout = () => {
               className={`mobile-bottom-nav-item ${isYouActive ? 'active' : ''}`}
               onClick={() => {
                 setMobileInboxActive(false);
+                if (!requireAuth('view your profile and account')) return;
                 navigate(`/u/${user?.username || 'member'}`);
               }}
             >
@@ -669,7 +689,7 @@ export const MainLayout = () => {
                   <path d="M4.5 20c0-3.3 3.36-5.5 7.5-5.5s7.5 2.2 7.5 5.5" />
                 </svg>
               )}
-              <span>You</span>
+              <span>{isAuthenticated ? 'You' : 'Account'}</span>
             </button>
           </nav>
         );

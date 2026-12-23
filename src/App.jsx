@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AuthLayout } from './components/AuthLayout';
 import { LoginPage } from './pages/LoginPage';
@@ -21,12 +21,20 @@ import { UserProfilePage } from './pages/UserProfilePage';
 import { SavedPostsPage } from './pages/SavedPostsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { OnboardingModalFlow } from './components/onboarding/OnboardingModalFlow';
+import { AuthPromptModal } from './components/common/AuthPromptModal';
 
-// Protected Route Guard
+// Protected Route Guard for member-only pages (settings, saved posts, post creation)
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}` }}
+        replace
+      />
+    );
   }
   return children;
 };
@@ -51,21 +59,13 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <OnboardingModalFlow />
+        <AuthPromptModal />
         <Routes>
           {/* Main Terminal App Routes:
-              Left Sidebar is constant and given across all pages.
-              Right Sidebar is given on home/popular/community/post-detail, but empty on user profiles, saved posts, and settings.
-              Communities open into their own dedicated /c/:slug route.
-              User profile opens into /u/:username.
-              Post detail and threaded comments open into /post/:id.
+              Open to all visitors for browsing, reading posts, news, communities, profiles, and search.
+              Interactive mutations (comments, votes, follows, saves, settings, creation) require authentication.
           */}
-          <Route
-            element={
-              <ProtectedRoute>
-                <MainLayout />
-              </ProtectedRoute>
-            }
-          >
+          <Route element={<MainLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/popular" element={<PopularPage />} />
             <Route path="/news" element={<NewsPage />} />
@@ -79,13 +79,41 @@ export default function App() {
             <Route path="/user/:username" element={<UserProfilePage />} />
             <Route path="/c/u/:username" element={<UserProfilePage />} />
 
-            {/* Saved Posts Route in Main Feed (No Right Sidebar) */}
-            <Route path="/saved" element={<SavedPostsPage />} />
-            <Route path="/saved-posts" element={<SavedPostsPage />} />
+            {/* Saved Posts Route in Main Feed (Authenticated Only) */}
+            <Route
+              path="/saved"
+              element={
+                <ProtectedRoute>
+                  <SavedPostsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/saved-posts"
+              element={
+                <ProtectedRoute>
+                  <SavedPostsPage />
+                </ProtectedRoute>
+              }
+            />
 
-            {/* Account Settings Route in Main Feed (No Right Sidebar) */}
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/preferences" element={<SettingsPage />} />
+            {/* Account Settings Route in Main Feed (Authenticated Only) */}
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/preferences"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Canonical Post Detail Route */}
             <Route path="/post/:id" element={<PostDetailPage />} />
@@ -97,7 +125,14 @@ export default function App() {
             <Route path="/u/:username/comments/:id" element={<LegacyPostRedirect />} />
             <Route path="/comments/:id" element={<LegacyPostRedirect />} />
 
-            <Route path="/n/create" element={<CreatePostPage />} />
+            <Route
+              path="/n/create"
+              element={
+                <ProtectedRoute>
+                  <CreatePostPage />
+                </ProtectedRoute>
+              }
+            />
           </Route>
 
           {/* Auth Pages with Split Layout (Form on Left, Clean Emerald Canvas on Right) */}

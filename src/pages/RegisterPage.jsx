@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { SocialAuthButton } from '../components/SocialAuthButton';
 import { triggerGoogleAuth, isGoogleAuthConfigured } from '../services/googleAuth';
 import { Eye, EyeOff, ArrowRight, AlertCircle, CheckCircle2, XCircle, Loader2, X, Shield, Lock } from 'lucide-react';
 
 export const RegisterPage = () => {
-  const { register, googleLogin, checkUsernameAvailability, isLoading, alert, showAlert } = useAuth();
+  const { register, googleLogin, checkUsernameAvailability, isLoading, alert, showAlert, consumePostAuthRedirect } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTarget = location.state?.from || '';
   
   const [formData, setFormData] = useState({
     firstName: '',
@@ -161,7 +163,8 @@ export const RegisterPage = () => {
     if (result?.requiresVerification) {
       navigate('/verify-otp');
     } else if (result?.success) {
-      navigate('/');
+      const target = returnTarget || consumePostAuthRedirect() || '/';
+      navigate(target, { replace: true });
     }
   };
 
@@ -171,7 +174,8 @@ export const RegisterPage = () => {
         onToken: async (payload) => {
           const res = await googleLogin(payload);
           if (res?.success) {
-            navigate('/');
+            const target = returnTarget || consumePostAuthRedirect() || '/';
+            navigate(target, { replace: true });
           }
         },
         onError: (errMsg) => {
@@ -190,7 +194,7 @@ export const RegisterPage = () => {
       
       <div className="auth-subheading">
         <span>Already have an account?</span>
-        <Link to="/login" className="auth-link" id="link-to-login">
+        <Link to="/login" state={returnTarget ? { from: returnTarget } : undefined} className="auth-link" id="link-to-login">
           Sign In
         </Link>
       </div>

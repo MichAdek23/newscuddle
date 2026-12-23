@@ -54,7 +54,7 @@ function formatRelativeTime(dateString) {
 export const UserProfilePage = () => {
   const { username: paramUsername } = useParams();
   const navigate = useNavigate();
-  const { user: currentUser, updateUser } = useAuth();
+  const { user: currentUser, updateUser, requireAuth } = useAuth();
   const context = useOutletContext() || {};
 
   const {
@@ -368,6 +368,7 @@ export const UserProfilePage = () => {
 
   // Real-time Upvote / Downvote Handler for profile stream
   const handleVote = async (postId, direction) => {
+    if (!requireAuth(direction === 1 ? 'upvote posts' : 'downvote posts')) return;
     const currentVote = userVotes[postId] || null;
     let nextVote = null;
     let upvoteDiff = 0;
@@ -423,6 +424,7 @@ export const UserProfilePage = () => {
   // Toggle Save Post
   const handleToggleSavePost = (post) => {
     if (!post?.id) return;
+    if (!requireAuth('save posts')) return;
     const isCurrentlySaved = savedPosts.some((p) =>
       typeof p === 'string' ? p === post.id : p.id === post.id
     );
@@ -540,6 +542,7 @@ export const UserProfilePage = () => {
   // Toggle follow user from the network sidebar list
   const handleToggleFollowNetworkUser = async (targetUsername) => {
     if (!targetUsername) return;
+    if (!requireAuth(`follow u/${targetUsername}`)) return;
     setNetwork((prev) => {
       const toggleInList = (list) =>
         list.map((u) => {
@@ -586,6 +589,7 @@ export const UserProfilePage = () => {
 
   // Handle Follow / Unfollow
   const handleToggleFollow = async () => {
+    if (!requireAuth(`follow u/${cleanUsername}`)) return;
     if (isSelf || followLoading) return;
     const nextState = !isFollowing;
     setIsFollowing(nextState);
@@ -645,6 +649,7 @@ export const UserProfilePage = () => {
   // Handle Send Direct Message
   const handleSendDirectMessage = async (e) => {
     e.preventDefault();
+    if (!requireAuth(`message u/${cleanUsername}`)) return;
     if (!dmText.trim() || dmSent) return;
     setDmSent(true);
     try {
@@ -867,7 +872,10 @@ export const UserProfilePage = () => {
                   <button
                     type="button"
                     className="btn-profile-secondary"
-                    onClick={() => setShowDirectMessageModal(true)}
+                    onClick={() => {
+                      if (!requireAuth(`message u/${cleanUsername}`)) return;
+                      setShowDirectMessageModal(true);
+                    }}
                     title="Send Direct Message"
                   >
                     <Mail size={15} />

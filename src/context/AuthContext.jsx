@@ -7,6 +7,7 @@ const STORAGE_KEY = 'newscuddle_auth_session';
 const PENDING_EMAIL_KEY = 'newscuddle_pending_email';
 const OTP_PURPOSE_KEY = 'newscuddle_otp_purpose';
 const VERIFIED_OTP_KEY = 'newscuddle_verified_otp';
+const AUTH_REDIRECT_KEY = 'newscuddle_auth_redirect';
 
 function persistSession(payload, remember = true) {
   const serialized = JSON.stringify(payload);
@@ -71,6 +72,50 @@ export const AuthProvider = ({ children }) => {
 
   const [isLoading, setIsLoading] = useState(false);
   const [alert, setAlert] = useState(null); // { type: 'error' | 'success', message: '' }
+  const [authPrompt, setAuthPrompt] = useState(null); // { action: string, returnTo: string }
+
+  const openAuthPrompt = useCallback((action = 'participate on NewsCuddle', returnTo) => {
+    const fallbackPath =
+      typeof window !== 'undefined'
+        ? `${window.location.pathname}${window.location.search}`
+        : '/';
+    const target = returnTo || (fallbackPath.startsWith('/login') || fallbackPath.startsWith('/signup') || fallbackPath.startsWith('/register') ? '/' : fallbackPath);
+    try {
+      sessionStorage.setItem(AUTH_REDIRECT_KEY, target);
+    } catch (_) {}
+    setAuthPrompt({ action, returnTo: target });
+  }, []);
+
+  const closeAuthPrompt = useCallback(() => {
+    setAuthPrompt(null);
+  }, []);
+
+  const requireAuth = useCallback(
+    (action = 'continue', returnTo) => {
+      if (user) return true;
+      openAuthPrompt(action, returnTo);
+      return false;
+    },
+    [user, openAuthPrompt]
+  );
+
+  const setPostAuthRedirect = useCallback((path) => {
+    try {
+      if (path && !path.startsWith('/login') && !path.startsWith('/signup') && !path.startsWith('/register')) {
+        sessionStorage.setItem(AUTH_REDIRECT_KEY, path);
+      }
+    } catch (_) {}
+  }, []);
+
+  const consumePostAuthRedirect = useCallback(() => {
+    try {
+      const saved = sessionStorage.getItem(AUTH_REDIRECT_KEY);
+      sessionStorage.removeItem(AUTH_REDIRECT_KEY);
+      return saved || '';
+    } catch (_) {
+      return '';
+    }
+  }, []);
 
   // Refresh user state from MongoDB when a session exists on boot
   useEffect(() => {
@@ -378,11 +423,13 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     setUser(null);
     setToken(null);
+    setAuthPrompt(null);
     localStorage.removeItem(STORAGE_KEY);
     sessionStorage.removeItem(STORAGE_KEY);
     sessionStorage.removeItem(PENDING_EMAIL_KEY);
     sessionStorage.removeItem(OTP_PURPOSE_KEY);
     sessionStorage.removeItem(VERIFIED_OTP_KEY);
+    sessionStorage.removeItem(AUTH_REDIRECT_KEY);
     showAlert('You have been logged out.', 'success');
   };
 
@@ -396,6 +443,12 @@ export const AuthProvider = ({ children }) => {
         alert,
         showAlert,
         clearAlert,
+        authPrompt,
+        openAuthPrompt,
+        closeAuthPrompt,
+        requireAuth,
+        setPostAuthRedirect,
+        consumePostAuthRedirect,
         pendingEmail,
         setPendingEmail,
         otpPurpose,

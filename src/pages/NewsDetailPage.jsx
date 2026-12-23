@@ -19,6 +19,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { newsApi, feedApi, formatMediaUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import {
   formatNewsRelativeTime,
   normalizeUserNewsItem,
@@ -29,6 +30,7 @@ export const NewsDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { requireAuth } = useAuth();
   const context = useOutletContext() || {};
   const { onRecordRecentView, onToggleSave } = context;
 
@@ -159,6 +161,7 @@ export const NewsDetailPage = () => {
 
   const handleToggleLike = async () => {
     if (!article) return;
+    if (!requireAuth('like this story')) return;
     const nextLiked = !hasLiked;
     setHasLiked(nextLiked);
     setLikesCount((prev) => Math.max(0, prev + (nextLiked ? 1 : -1)));
@@ -176,6 +179,7 @@ export const NewsDetailPage = () => {
 
   const handleToggleBookmark = async () => {
     if (!article) return;
+    if (!requireAuth('save stories')) return;
     const nextBookmarked = !hasBookmarked;
     setHasBookmarked(nextBookmarked);
     setBookmarksCount((prev) => Math.max(0, prev + (nextBookmarked ? 1 : -1)));

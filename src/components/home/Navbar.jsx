@@ -34,7 +34,7 @@ export const Navbar = ({
   onOpenCreatePost,
   isHiddenOnMobile = false,
 }) => {
-  const { user, logout } = useAuth();
+  const { user, isAuthenticated, logout, requireAuth, setPostAuthRedirect } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -256,17 +256,19 @@ export const Navbar = ({
       .catch(() => {});
 
     // 2. Fetch authenticated user search history from database
-    searchApi
-      .getRecentSearches()
-      .then((res) => {
-        if (isMounted && Array.isArray(res?.searches) && res.searches.length > 0) {
-          setRecentSearches(res.searches);
-          try {
-            localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(res.searches));
-          } catch (_) {}
-        }
-      })
-      .catch(() => {});
+    if (user) {
+      searchApi
+        .getRecentSearches()
+        .then((res) => {
+          if (isMounted && Array.isArray(res?.searches) && res.searches.length > 0) {
+            setRecentSearches(res.searches);
+            try {
+              localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(res.searches));
+            } catch (_) {}
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       isMounted = false;
@@ -523,7 +525,7 @@ export const Navbar = ({
         )}
       </div>
 
-      {/* 3. Right: [AD], Chat, + Create, Notifications, Compact Profile */}
+      {/* 3. Right: [AD], Chat/Notifications/Avatar when authenticated; Log In / Sign Up when guest */}
       <div className="reddit-nav-right">
         {/* [AD] / Advertise Pill */}
         <button
@@ -535,132 +537,163 @@ export const Navbar = ({
           <Megaphone size={18} />
         </button>
 
-        {/* Chat / Discussions */}
-        <button
-          type="button"
-          className="reddit-icon-action nav-action-chat"
-          title="Messages & Discussions"
-          onClick={() => setInboxModalTab('messages')}
-        >
-          <MessageSquare size={19} />
-          {unreadStats.messages > 0 && <span className="reddit-unread-dot"></span>}
-        </button>
-
         {/* + Create Pill Button */}
         <button
           type="button"
           className="btn-reddit-create"
           title="Create a Post or Wire"
-          onClick={() => onOpenCreatePost && onOpenCreatePost()}
+          onClick={() => {
+            if (!requireAuth('create a post')) return;
+            onOpenCreatePost && onOpenCreatePost();
+          }}
         >
           <Plus size={16} />
           <span>Create</span>
         </button>
 
-        {/* Notifications */}
-        <button
-          type="button"
-          className="reddit-icon-action nav-action-notifications"
-          title="Notifications"
-          onClick={() => setInboxModalTab('notifications')}
-        >
-          <Bell size={19} />
-          {unreadStats.notifications > 0 && <span className="reddit-unread-dot"></span>}
-        </button>
+        {isAuthenticated ? (
+          <>
+            {/* Chat / Discussions */}
+            <button
+              type="button"
+              className="reddit-icon-action nav-action-chat"
+              title="Messages & Discussions"
+              onClick={() => setInboxModalTab('messages')}
+            >
+              <MessageSquare size={19} />
+              {unreadStats.messages > 0 && <span className="reddit-unread-dot"></span>}
+            </button>
 
-        {/* Compact Reddit-Style Profile Avatar (No wide name pill) */}
-        <div className="reddit-profile-wrapper" ref={profileContainerRef}>
-          <button
-            type="button"
-            className="reddit-avatar-btn"
-            onClick={() => setShowProfileMenu(!showProfileMenu)}
-            title="User Profile & Settings"
-            aria-expanded={showProfileMenu}
-          >
-            <div className="reddit-avatar-circle">
-              {user?.avatarUrl && !avatarImgError ? (
-                <img
-                  src={formatMediaUrl(user.avatarUrl)}
-                  alt={displayName}
-                  className="reddit-avatar-img"
-                  onError={() => setAvatarImgError(true)}
-                />
-              ) : (
-                <span className="reddit-avatar-letter">{avatarInitial}</span>
+            {/* Notifications */}
+            <button
+              type="button"
+              className="reddit-icon-action nav-action-notifications"
+              title="Notifications"
+              onClick={() => setInboxModalTab('notifications')}
+            >
+              <Bell size={19} />
+              {unreadStats.notifications > 0 && <span className="reddit-unread-dot"></span>}
+            </button>
+
+            {/* Compact Reddit-Style Profile Avatar (No wide name pill) */}
+            <div className="reddit-profile-wrapper" ref={profileContainerRef}>
+              <button
+                type="button"
+                className="reddit-avatar-btn"
+                onClick={() => setShowProfileMenu(!showProfileMenu)}
+                title="User Profile & Settings"
+                aria-expanded={showProfileMenu}
+              >
+                <div className="reddit-avatar-circle">
+                  {user?.avatarUrl && !avatarImgError ? (
+                    <img
+                      src={formatMediaUrl(user.avatarUrl)}
+                      alt={displayName}
+                      className="reddit-avatar-img"
+                      onError={() => setAvatarImgError(true)}
+                    />
+                  ) : (
+                    <span className="reddit-avatar-letter">{avatarInitial}</span>
+                  )}
+                </div>
+                <span className="reddit-avatar-status"></span>
+              </button>
+
+              {/* Profile Dropdown Menu */}
+              {showProfileMenu && (
+                <div className="reddit-dropdown-menu">
+                  <div
+                    className="reddit-dropdown-user"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      navigate(`/u/${user?.username || 'member'}`);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    title="View your public author profile"
+                  >
+                    <p className="dd-name">{displayName}</p>
+                    {userHandle && <p className="dd-handle">{userHandle}</p>}
+                    {user?.email && <p className="dd-email">{user.email}</p>}
+                  </div>
+
+                  <div className="reddit-dropdown-sep"></div>
+
+                  <button
+                    type="button"
+                    className="reddit-dropdown-link"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      navigate(`/u/${user?.username || 'member'}`);
+                    }}
+                  >
+                    <User size={16} />
+                    <span>View Profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="reddit-dropdown-link"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      navigate('/saved');
+                    }}
+                  >
+                    <Bookmark size={16} />
+                    <span>Saved Posts</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="reddit-dropdown-link"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      navigate('/settings');
+                    }}
+                  >
+                    <SlidersHorizontal size={16} />
+                    <span>Settings</span>
+                  </button>
+
+                  <div className="reddit-dropdown-sep"></div>
+
+                  <button
+                    type="button"
+                    className="reddit-dropdown-link signout"
+                    onClick={handleLogout}
+                  >
+                    <LogOut size={16} />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
               )}
             </div>
-            <span className="reddit-avatar-status"></span>
-          </button>
-
-          {/* Profile Dropdown Menu */}
-          {showProfileMenu && (
-            <div className="reddit-dropdown-menu">
-              <div
-                className="reddit-dropdown-user"
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate(`/u/${user?.username || 'member'}`);
-                }}
-                style={{ cursor: 'pointer' }}
-                title="View your public author profile"
-                
-              >
-                <p className="dd-name">{displayName}</p>
-                {userHandle && <p className="dd-handle">{userHandle}</p>}
-                {user?.email && <p className="dd-email">{user.email}</p>}
-              </div>
-
-              <div className="reddit-dropdown-sep"></div>
-
-              <button
-                type="button"
-                className="reddit-dropdown-link"
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate(`/u/${user?.username || 'member'}`);
-                }}
-              >
-                <User size={16} />
-                <span>View Profile</span>
-              </button>
-
-              <button
-                type="button"
-                className="reddit-dropdown-link"
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate('/saved');
-                }}
-              >
-                <Bookmark size={16} />
-                <span>Saved Posts</span>
-              </button>
-
-              <button
-                type="button"
-                className="reddit-dropdown-link"
-                onClick={() => {
-                  setShowProfileMenu(false);
-                  navigate('/settings');
-                }}
-              >
-                <SlidersHorizontal size={16} />
-                <span>Settings</span>
-              </button>
-
-              <div className="reddit-dropdown-sep"></div>
-
-              <button
-                type="button"
-                className="reddit-dropdown-link signout"
-                onClick={handleLogout}
-              >
-                <LogOut size={16} />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <div className="reddit-guest-auth-actions">
+            <button
+              type="button"
+              className="btn-reddit-guest-login"
+              onClick={() => {
+                const returnTo = `${location.pathname}${location.search}`;
+                setPostAuthRedirect(returnTo);
+                navigate('/login', { state: { from: returnTo } });
+              }}
+            >
+              Log In
+            </button>
+            <button
+              type="button"
+              className="btn-reddit-guest-signup"
+              onClick={() => {
+                const returnTo = `${location.pathname}${location.search}`;
+                setPostAuthRedirect(returnTo);
+                navigate('/signup', { state: { from: returnTo } });
+              }}
+            >
+              Sign Up
+            </button>
+          </div>
+        )}
       </div>
     </header>
 

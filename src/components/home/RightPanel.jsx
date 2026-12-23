@@ -110,7 +110,7 @@ export const RightPanel = ({
   showRecent = mode !== 'post-detail' && mode !== 'create' && mode !== 'profile',
 }) => {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, requireAuth } = useAuth();
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
   const [activePolicyModal, setActivePolicyModal] = useState(null);
   const [showMessageModsModal, setShowMessageModsModal] = useState(false);
@@ -206,6 +206,7 @@ export const RightPanel = ({
 
   const handleToggleFollowAuthor = async () => {
     if (!author?.username || isFollowLoading) return;
+    if (!requireAuth(`follow u/${author.username}`)) return;
     const nextState = !authorFollowed;
     setAuthorFollowed(nextState);
     setIsFollowLoading(true);
@@ -241,6 +242,7 @@ export const RightPanel = ({
   // Handle post creation with MongoDB persistence
   const handlePublishPost = async (e) => {
     e.preventDefault();
+    if (!requireAuth('create a post')) return;
     if (!postTitle.trim()) {
       setCreateError('Please enter a headline or title.');
       return;
@@ -499,6 +501,7 @@ export const RightPanel = ({
                     if (onOpenCreatePost) {
                       onOpenCreatePost(community);
                     } else {
+                      if (!requireAuth('create a post')) return;
                       setShowCreatePostModal(true);
                     }
                   }}
@@ -545,7 +548,10 @@ export const RightPanel = ({
               <button
                 type="button"
                 className="btn-message-mods"
-                onClick={() => setShowMessageModsModal(true)}
+                onClick={() => {
+                  if (!requireAuth(`message moderators of ${community.name}`)) return;
+                  setShowMessageModsModal(true);
+                }}
                 title="Message the moderators of this community"
               >
                 <Mail size={13} />
@@ -697,7 +703,10 @@ export const RightPanel = ({
                   <button
                     type="button"
                     className="btn-community-pin-sub"
-                    onClick={() => setShowMessageUserModal(true)}
+                    onClick={() => {
+                      if (!requireAuth(`send a message to u/${author.username}`)) return;
+                      setShowMessageUserModal(true);
+                    }}
                   >
                     <MessageSquare size={14} />
                     <span>Send Direct Message</span>

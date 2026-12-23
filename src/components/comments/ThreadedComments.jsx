@@ -33,6 +33,7 @@ function CommentItem({
   onReplyAdded,
   onCommentDeleted,
   currentUser,
+  requireAuth,
   depth = 0,
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -52,6 +53,7 @@ function CommentItem({
   }, [comment.id, comment.score, comment.hasUpvoted, comment.hasDownvoted, comment.userDirection, comment.upvotes, comment.downvotes]);
 
   const handleVote = async (direction) => {
+    if (!requireAuth(direction === 1 ? 'upvote comments' : 'downvote comments')) return;
     if (!currentUser) return;
 
     // Optimistic UI update
@@ -107,6 +109,7 @@ function CommentItem({
 
   const handleSendReply = async (e) => {
     e.preventDefault();
+    if (!requireAuth('reply to comments')) return;
     if (!replyText.trim() || submittingReply) return;
 
     setSubmittingReply(true);
@@ -151,6 +154,7 @@ function CommentItem({
   );
 
   const handleDelete = async () => {
+    if (!requireAuth('delete comments')) return;
     if (isDeleting) return;
     if (!window.confirm('Delete this comment? It will be removed from the discussion.')) return;
     setIsDeleting(true);
@@ -287,7 +291,10 @@ function CommentItem({
               <button
                 type="button"
                 className="comment-action-pill reply-pill"
-                onClick={() => setIsReplying(!isReplying)}
+                onClick={() => {
+                  if (!requireAuth('reply to comments')) return;
+                  setIsReplying(!isReplying);
+                }}
               >
                 <CornerDownRight size={14} />
                 <span>Reply</span>
@@ -368,6 +375,7 @@ function CommentItem({
                 onReplyAdded={onReplyAdded}
                 onCommentDeleted={onCommentDeleted}
                 currentUser={currentUser}
+                requireAuth={requireAuth}
                 depth={depth + 1}
               />
             ))}
@@ -379,7 +387,7 @@ function CommentItem({
 }
 
 export default function ThreadedComments({ postId, initialCount = 0 }) {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalCount, setTotalCount] = useState(initialCount);
@@ -469,6 +477,7 @@ export default function ThreadedComments({ postId, initialCount = 0 }) {
 
   const handlePostRootComment = async (e) => {
     e.preventDefault();
+    if (!requireAuth('comment on this post')) return;
     if (!newCommentText.trim() || submittingRoot) return;
 
     setSubmittingRoot(true);
@@ -538,40 +547,64 @@ export default function ThreadedComments({ postId, initialCount = 0 }) {
       </div>
 
       {/* Root Comment Creator Box */}
-      <form className="root-comment-composer" onSubmit={handlePostRootComment}>
-        <div className="composer-header">
-          <div className="composer-author-info">
-            <div className="composer-avatar">
-              {(user?.username || user?.displayName || 'U').slice(0, 2).toUpperCase()}
+      {user ? (
+        <form className="root-comment-composer" onSubmit={handlePostRootComment}>
+          <div className="composer-header">
+            <div className="composer-author-info">
+              <div className="composer-avatar">
+                {(user?.username || user?.displayName || 'U').slice(0, 2).toUpperCase()}
+              </div>
+              <span className="composer-user-label">
+                Comment as <strong className="brand-accent">@{user?.username || 'member'}</strong>
+              </span>
             </div>
-            <span className="composer-user-label">
-              Comment as <strong className="brand-accent">@{user?.username || 'member'}</strong>
+          </div>
+
+          <div className="composer-input-area">
+            <textarea
+              rows={3}
+              placeholder="What are your thoughts on this analysis?"
+              value={newCommentText}
+              onChange={(e) => setNewCommentText(e.target.value)}
+              className="comment-textarea root-textarea"
+            />
+          </div>
+
+          <div className="composer-footer">
+            <span className="composer-hint">Markdown formatting supported</span>
+            <button
+              type="submit"
+              className="comment-submit-btn"
+              disabled={!newCommentText.trim() || submittingRoot}
+            >
+              <Send size={14} />
+              <span>{submittingRoot ? 'Posting...' : 'Comment'}</span>
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div
+          className="root-comment-composer guest-comment-prompt-box"
+          onClick={() => requireAuth('comment on this post')}
+        >
+          <div className="guest-comment-prompt-content">
+            <span className="guest-comment-prompt-text">
+              Join the conversation — sign in or create an account to comment or reply.
             </span>
+            <button
+              type="button"
+              className="comment-submit-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                requireAuth('comment on this post');
+              }}
+            >
+              <Send size={14} />
+              <span>Sign in to Comment</span>
+            </button>
           </div>
         </div>
-
-        <div className="composer-input-area">
-          <textarea
-            rows={3}
-            placeholder="What are your thoughts on this analysis?"
-            value={newCommentText}
-            onChange={(e) => setNewCommentText(e.target.value)}
-            className="comment-textarea root-textarea"
-          />
-        </div>
-
-        <div className="composer-footer">
-          <span className="composer-hint">Markdown formatting supported</span>
-          <button
-            type="submit"
-            className="comment-submit-btn"
-            disabled={!newCommentText.trim() || submittingRoot}
-          >
-            <Send size={14} />
-            <span>{submittingRoot ? 'Posting...' : 'Comment'}</span>
-          </button>
-        </div>
-      </form>
+      )}
 
       {/* Comments List */}
       <div className="comments-tree-wrapper">
@@ -599,6 +632,7 @@ export default function ThreadedComments({ postId, initialCount = 0 }) {
                 onReplyAdded={handleReplyAdded}
                 onCommentDeleted={handleCommentDeleted}
                 currentUser={user}
+                requireAuth={requireAuth}
                 depth={0}
               />
             ))}

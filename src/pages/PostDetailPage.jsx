@@ -41,7 +41,7 @@ const AWARDS_CATALOG = [
 ];
 
 export const PostDetailPage = () => {
-  const { user } = useAuth();
+  const { user, requireAuth } = useAuth();
   const { slug, id, username } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -389,6 +389,7 @@ export const PostDetailPage = () => {
 
   // Toggle join community helper
   const handleToggleJoinCommunity = () => {
+    if (!requireAuth('join or leave communities')) return;
     if (!onToggleJoinDesk) return;
     const matchingId = (userDeskIds || []).find((id) =>
       id === commTarget ||
@@ -405,6 +406,7 @@ export const PostDetailPage = () => {
 
   const handleToggleFollowAuthor = async () => {
     if (!post || !post.author) return;
+    if (!requireAuth(`follow u/${post.author}`)) return;
     try {
       await feedApi.toggleFollowUser(post.author);
       setPost((prev) => prev ? { ...prev, hasFollowedAuthor: !prev.hasFollowedAuthor } : prev);
@@ -416,6 +418,7 @@ export const PostDetailPage = () => {
   // but do not subtract from or show in the displayed upvotes count (which remains >= 0).
   const handleVote = async (direction) => {
     if (!post) return;
+    if (!requireAuth(direction === 'up' ? 'upvote posts' : 'downvote posts')) return;
     const prevVote = userVote;
     const prevScore = score;
 
@@ -501,6 +504,7 @@ export const PostDetailPage = () => {
   // Toggle Save with real database persistence
   const handleToggleSave = async () => {
     if (!post) return;
+    if (!requireAuth('save posts')) return;
     const nextSaved = !isSaved;
     setIsSaved(nextSaved);
     if (onToggleSave) {
@@ -533,9 +537,10 @@ export const PostDetailPage = () => {
   // Toggle Follow Post
   const handleToggleFollowPost = async () => {
     if (!post) return;
+    setShowMenu(false);
+    if (!requireAuth('follow post updates')) return;
     const nextFollow = !isFollowedPost;
     setIsFollowedPost(nextFollow);
-    setShowMenu(false);
 
     try {
       await feedApi.toggleFollowPost(post.id);
@@ -547,6 +552,7 @@ export const PostDetailPage = () => {
   // Award Post
   const handleSubmitAward = async () => {
     if (!post || !selectedAwardType || isAwarding) return;
+    if (!requireAuth('give awards')) return;
     setIsAwarding(true);
     try {
       const res = await feedApi.awardPost(post.id, selectedAwardType);
@@ -935,6 +941,7 @@ export const PostDetailPage = () => {
                           className="post-menu-item"
                           onClick={() => {
                             setShowMenu(false);
+                            if (!requireAuth('give awards')) return;
                             setShowAwardModal(true);
                           }}
                         >
@@ -951,6 +958,7 @@ export const PostDetailPage = () => {
                             className="post-menu-item danger"
                             onClick={async () => {
                               setShowMenu(false);
+                              if (!requireAuth('report posts')) return;
                               try {
                                 await feedApi.reportPost({ postId: post.id, reason: 'inappropriate' });
                                 setReportSuccess(true);
@@ -1066,7 +1074,10 @@ export const PostDetailPage = () => {
               <button
                 type="button"
                 className="reddit-action-pill"
-                onClick={() => setShowAwardModal(true)}
+                onClick={() => {
+                  if (!requireAuth('give awards')) return;
+                  setShowAwardModal(true);
+                }}
                 title="Give an Award"
               >
                 <Award size={15} />

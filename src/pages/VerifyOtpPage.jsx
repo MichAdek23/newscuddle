@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const VerifyOtpPage = () => {
-  const { verifyOtp, resendOtp, pendingEmail, otpPurpose, isLoading, alert, showAlert } = useAuth();
+  const { verifyOtp, resendOtp, pendingEmail, otpPurpose, isLoading, alert, showAlert, consumePostAuthRedirect } = useAuth();
   const navigate = useNavigate();
 
   const [emailInput, setEmailInput] = useState(pendingEmail || '');
@@ -67,8 +67,9 @@ export const VerifyOtpPage = () => {
     const result = await verifyOtp(code, effectiveEmail);
 
     if (result?.verified) {
-      // Flow 1: Account activation completed -> Grant access to home
-      navigate('/');
+      // Flow 1: Account activation completed -> Return to previous page or home
+      const target = consumePostAuthRedirect() || '/';
+      navigate(target, { replace: true });
     } else if (result?.proceedToReset) {
       // Flow 2: Password reset verification completed -> Proceed to /reset-password
       navigate('/reset-password');

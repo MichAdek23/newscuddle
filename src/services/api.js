@@ -448,6 +448,9 @@ export const feedApi = {
    */
   interact: ({ feedItemId, action, dwellTimeMs = 0, sessionId = '' }) => {
     const userId = getStoredUserId();
+    if (!userId) {
+      return Promise.resolve({ success: false, guest: true });
+    }
     return apiRequest(ENDPOINTS.FEED.INTERACT, {
       method: 'POST',
       body: JSON.stringify({ userId, feedItemId, action, dwellTimeMs, sessionId }),

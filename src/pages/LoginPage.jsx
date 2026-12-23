@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { SocialAuthButton } from '../components/SocialAuthButton';
 import { triggerGoogleAuth } from '../services/googleAuth';
 import { Eye, EyeOff, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const LoginPage = () => {
-  const { login, googleLogin, isLoading, alert, showAlert } = useAuth();
+  const { login, googleLogin, isLoading, alert, showAlert, consumePostAuthRedirect } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTarget = location.state?.from || '';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+
+  const resolveRedirectTarget = () => returnTarget || consumePostAuthRedirect() || '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,7 +32,7 @@ export const LoginPage = () => {
     if (result?.requiresVerification) {
       navigate('/verify-otp');
     } else if (result?.success) {
-      navigate('/');
+      navigate(resolveRedirectTarget(), { replace: true });
     }
   };
 
@@ -38,7 +42,7 @@ export const LoginPage = () => {
         onToken: async (payload) => {
           const res = await googleLogin(payload);
           if (res?.success) {
-            navigate('/');
+            navigate(resolveRedirectTarget(), { replace: true });
           }
         },
         onError: (errMsg) => {
@@ -57,7 +61,7 @@ export const LoginPage = () => {
       
       <div className="auth-subheading">
         <span>Don't have an account?</span>
-        <Link to="/signup" className="auth-link" id="link-to-register">
+        <Link to="/signup" state={returnTarget ? { from: returnTarget } : undefined} className="auth-link" id="link-to-register">
           Sign Up
         </Link>
       </div>
@@ -169,6 +173,10 @@ export const LoginPage = () => {
       </form>
 
       {/* Footer */}
+      <div className="auth-subheading" style={{ marginTop: '1.15rem', justifyContent: 'center' }}>
+        <Link to="/" className="auth-link">← Continue browsing without an account</Link>
+      </div>
+
       <div className="auth-footer">
         © 2026 NewsCuddle Inc.
       </div>

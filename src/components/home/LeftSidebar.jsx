@@ -80,7 +80,7 @@ export const LeftSidebar = ({
   isMobileOpen = false,
   onCloseMobile,
 }) => {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, requireAuth } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -175,23 +175,21 @@ export const LeftSidebar = ({
 
   // Toggle pin state for a desk or custom community
   const togglePin = (deskId) => {
+    if (!requireAuth('pin communities to your sidebar')) return;
     if (controlledOnTogglePin) {
       controlledOnTogglePin(deskId);
       return;
     }
-    setLocalPinnedDeskIds((prev) => {
-      const next = prev.includes(deskId)
+    setLocalPinnedDeskIds((prev) =>
+      prev.includes(deskId)
         ? prev.filter((id) => id !== deskId)
-        : [...prev, deskId];
-      try {
-        localStorage.setItem('newscuddle_pinned_desks', JSON.stringify(next));
-      } catch (_) {}
-      return next;
-    });
+        : [...prev, deskId]
+    );
   };
 
   // Handle joining or leaving a desk
   const handleToggleJoinDesk = async (deskId) => {
+    if (!requireAuth('join or leave communities')) return;
     if (controlledOnToggleJoinDesk) {
       controlledOnToggleJoinDesk(deskId);
       return;
@@ -219,16 +217,13 @@ export const LeftSidebar = ({
       } catch (e) {
         console.error('Failed to sync desk toggle:', e);
       }
-    } else {
-      try {
-        localStorage.setItem('newscuddle_guest_desks', JSON.stringify(updatedDesks));
-      } catch (_) {}
     }
   };
 
   // Create new community handler (User Owned)
   const handleCreateCommunity = (e) => {
     e.preventDefault();
+    if (!requireAuth('create a community')) return;
     const clean = newCommName.trim().replace(/^c\//, '').toLowerCase();
     if (!clean) {
       setCreateError('Please enter a community name.');
@@ -398,8 +393,9 @@ export const LeftSidebar = ({
                 type="button"
                 className="reddit-nav-pill create-comm-btn"
                 onClick={() => {
-                  setShowCreateModal(true);
                   if (onCloseMobile) onCloseMobile();
+                  if (!requireAuth('create a community')) return;
+                  setShowCreateModal(true);
                 }}
               >
                 <Plus size={19} className="nav-pill-icon" />
@@ -428,9 +424,10 @@ export const LeftSidebar = ({
                   type="button"
                   className="reddit-nav-pill manage-comm-pill"
                   onClick={() => {
+                    if (onCloseMobile) onCloseMobile();
+                    if (!requireAuth('manage your communities')) return;
                     setManageTab('joined');
                     setShowManageModal(true);
-                    if (onCloseMobile) onCloseMobile();
                   }}
                   title="View and manage communities you own or are in"
                 >

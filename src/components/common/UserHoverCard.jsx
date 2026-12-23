@@ -31,7 +31,7 @@ export default function UserHoverCard({
   className = '',
 }) {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, requireAuth } = useAuth();
 
   const cleanUsername = (username || '')
     .toString()
@@ -167,8 +167,8 @@ export default function UserHoverCard({
 
   const handleToggleFollow = async (e) => {
     e.stopPropagation();
-    if (!currentUser) {
-      navigate('/login');
+    if (!requireAuth(`follow u/${cleanUsername}`)) {
+      setIsOpen(false);
       return;
     }
     if (isSelf || isTogglingFollow) return;
