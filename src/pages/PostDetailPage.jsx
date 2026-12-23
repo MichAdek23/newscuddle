@@ -503,7 +503,19 @@ export const PostDetailPage = () => {
     if (!post) return;
     const nextSaved = !isSaved;
     setIsSaved(nextSaved);
-    if (onToggleSave) onToggleSave(post);
+    if (onToggleSave) {
+      onToggleSave(post.id, post);
+      setPost((prev) =>
+        prev
+          ? {
+              ...prev,
+              hasSaved: nextSaved,
+              savesCount: Math.max(0, (prev.savesCount || 0) + (nextSaved ? 1 : -1)),
+            }
+          : prev
+      );
+      return;
+    }
 
     try {
       const res = await feedApi.toggleSavePost({ postId: post.id });
@@ -937,10 +949,13 @@ export const PostDetailPage = () => {
                           <button
                             type="button"
                             className="post-menu-item danger"
-                            onClick={() => {
-                              feedApi.reportPost({ postId: post.id, reason: 'inappropriate' });
-                              setReportSuccess(true);
+                            onClick={async () => {
                               setShowMenu(false);
+                              try {
+                                await feedApi.reportPost({ postId: post.id, reason: 'inappropriate' });
+                                setReportSuccess(true);
+                                setTimeout(() => setReportSuccess(false), 3500);
+                              } catch (_) {}
                             }}
                           >
                             <Flag size={15} />
@@ -981,9 +996,9 @@ export const PostDetailPage = () => {
             {/* Awards Summary if present */}
             {post.awards && post.awards.length > 0 && (
               <div className="post-awards-ribbon">
-                {post.awards.map((aw) => (
-                  <span key={aw.awardType} className="award-ribbon-badge">
-                    🏆 {aw.awardType} ({aw.count})
+                {post.awards.map((aw, idx) => (
+                  <span key={`${aw.type || aw.awardType || 'aw'}-${idx}`} className="award-ribbon-badge">
+                    {aw.icon || '🏆'} {aw.name || aw.type || aw.awardType || 'Award'} ({aw.count || 1})
                   </span>
                 ))}
               </div>
@@ -1149,6 +1164,13 @@ export const PostDetailPage = () => {
           <ThreadedComments postId={post.id} initialCount={post.commentsCount || 0} />
         )}
 
+        {reportSuccess && (
+          <div className="feed-floating-toast animate-fade-in">
+            <CheckCircle2 size={16} color="#008751" />
+            <span>Report submitted for editorial review. Thank you.</span>
+          </div>
+        )}
+
         {/* Award Selection Modal */}
         {/* ================= EDITORIAL AWARD MODAL ================= */}
         {showAwardModal && (
@@ -1260,7 +1282,7 @@ export const PostDetailPage = () => {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <div className="share-modal-user-avatar" title={user?.username || 'User'}>
-                    {(user?.username || 'MA').slice(0, 2).toUpperCase()}
+                    {(user?.username || user?.firstName || 'U').slice(0, 2).toUpperCase()}
                   </div>
                   <button
                     type="button"
@@ -1316,24 +1338,24 @@ export const PostDetailPage = () => {
                 </div>
               )}
 
-              {/* Direct Contacts Row (Matching Picture 2 top contact avatars) */}
+              {/* Direct Contacts Row */}
               <div className="share-direct-contacts-row">
                 <button
                   type="button"
                   className="share-direct-contact-item"
                   onClick={() => handleChannelShare('gmail')}
-                  title="Share to your Gmail"
+                  title="Share via Gmail"
                 >
                   <div className="share-direct-avatar-wrapper">
                     <div className="share-direct-avatar">
-                      {(user?.username || 'MA').slice(0, 2).toUpperCase()}
+                      {(user?.username || user?.firstName || 'U').slice(0, 2).toUpperCase()}
                     </div>
                     <div className="share-direct-badge">
                       <Mail size={11} color="#ea4335" />
                     </div>
                   </div>
                   <span className="share-direct-name">
-                    {user?.name || user?.username || 'Michael Adeleke'} (You)
+                    {user?.name || user?.username || 'Email via Gmail'}
                   </span>
                 </button>
 
@@ -1341,7 +1363,7 @@ export const PostDetailPage = () => {
                   type="button"
                   className="share-direct-contact-item"
                   onClick={() => handleChannelShare('outlook')}
-                  title="Share to Outlook"
+                  title="Share via Outlook"
                 >
                   <div className="share-direct-avatar-wrapper">
                     <div className="share-direct-avatar" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>
@@ -1352,7 +1374,7 @@ export const PostDetailPage = () => {
                     </div>
                   </div>
                   <span className="share-direct-name">
-                    outlook_{user?.id ? String(user.id).slice(0, 7) : 'account'}
+                    Outlook Mail
                   </span>
                 </button>
               </div>

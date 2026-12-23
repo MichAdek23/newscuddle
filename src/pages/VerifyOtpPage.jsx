@@ -1,17 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const VerifyOtpPage = () => {
-  const { verifyOtp, resendOtp, pendingEmail, otpPurpose, isLoading, alert } = useAuth();
+  const { verifyOtp, resendOtp, pendingEmail, otpPurpose, isLoading, alert, showAlert } = useAuth();
   const navigate = useNavigate();
 
+  const [emailInput, setEmailInput] = useState(pendingEmail || '');
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [resendTimer, setResendTimer] = useState(45);
   const inputRefs = useRef([]);
 
-  const isAccountVerification = otpPurpose === 'account_verification';
+  const activePurpose = otpPurpose || 'account_verification';
+  const isAccountVerification = activePurpose === 'account_verification';
+  const effectiveEmail = (pendingEmail || emailInput).trim();
 
   useEffect(() => {
     if (inputRefs.current[0]) {
@@ -56,8 +59,12 @@ export const VerifyOtpPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!effectiveEmail) {
+      showAlert('Please enter your email address to verify your code.', 'error');
+      return;
+    }
     const code = digits.join('');
-    const result = await verifyOtp(code);
+    const result = await verifyOtp(code, effectiveEmail);
 
     if (result?.verified) {
       // Flow 1: Account activation completed -> Grant access to home
@@ -69,8 +76,12 @@ export const VerifyOtpPage = () => {
   };
 
   const handleResend = async () => {
-    if (resendTimer === 0 && pendingEmail) {
-      const success = await resendOtp();
+    if (resendTimer === 0) {
+      if (!effectiveEmail) {
+        showAlert('Please enter your email address before requesting a new code.', 'error');
+        return;
+      }
+      const success = await resendOtp(effectiveEmail);
       if (success) {
         setResendTimer(45);
       }
@@ -99,6 +110,24 @@ export const VerifyOtpPage = () => {
       )}
 
       <form onSubmit={handleSubmit} noValidate>
+        {!pendingEmail && (
+          <div className="form-group">
+            <label className="form-label" htmlFor="verify-otp-email">
+              EMAIL ADDRESS
+            </label>
+            <input
+              id="verify-otp-email"
+              type="email"
+              className="form-input"
+              placeholder="name@company.com"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              autoComplete="email"
+              required
+            />
+          </div>
+        )}
+
         {/* 6 Digit Inputs */}
         <div className="otp-container" onPaste={handlePaste}>
           {digits.map((digit, idx) => (
@@ -149,6 +178,12 @@ export const VerifyOtpPage = () => {
           <ArrowRight size={16} />
         </button>
       </form>
+
+      <div className="auth-subheading" style={{ marginTop: '1.25rem', justifyContent: 'center' }}>
+        <Link to="/login" className="auth-link">Back to Sign In</Link>
+        <span>•</span>
+        <Link to="/signup" className="auth-link">Create Account</Link>
+      </div>
 
       <div className="auth-footer">
         © 2026 NewsCuddle Inc.

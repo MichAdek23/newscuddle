@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { searchApi, trendingApi, formatMediaUrl } from '../../services/api';
+import { searchApi, inboxApi, formatMediaUrl } from '../../services/api';
 import telemetry from '../../services/telemetry';
+import { InboxDrawer } from './InboxDrawer';
 import {
   Search,
   Plus,
   Bell,
   MessageSquare,
-  ChevronDown,
   LogOut,
   Bookmark,
   SlidersHorizontal,
@@ -36,11 +36,38 @@ export const Navbar = ({
 }) => {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
-  const [hasUnread, setHasUnread] = useState(true);
+  const [unreadStats, setUnreadStats] = useState({ notifications: 0, messages: 0 });
+  const [inboxModalTab, setInboxModalTab] = useState(null); // null | 'notifications' | 'messages'
+  const [showAdvertiseModal, setShowAdvertiseModal] = useState(false);
   const [avatarImgError, setAvatarImgError] = useState(false);
   const [dismissedScopeId, setDismissedScopeId] = useState(null);
+
+  useEffect(() => {
+    const userId = user?.id || user?._id;
+    if (!userId) return;
+    let active = true;
+    const syncUnread = () => {
+      Promise.all([
+        inboxApi.getNotifications().catch(() => ({ unreadCount: 0 })),
+        inboxApi.getConversations().catch(() => ({ unreadCount: 0 })),
+      ]).then(([nRes, mRes]) => {
+        if (!active) return;
+        setUnreadStats({
+          notifications: nRes?.unreadCount || 0,
+          messages: mRes?.unreadCount || 0,
+        });
+      });
+    };
+    syncUnread();
+    const timer = setInterval(syncUnread, 25000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user?.id, user?._id]);
 
   // Close open navbar menus when mobile navbar auto-hides on scroll
   useEffect(() => {
@@ -134,7 +161,7 @@ export const Navbar = ({
 
   const handleLogout = () => {
     logout();
-    window.location.href = '/login';
+    navigate('/login');
   };
 
   const handleSearchSubmit = (term) => {
@@ -173,6 +200,16 @@ export const Navbar = ({
       .catch((err) => {
         console.warn('Search record background sync:', err);
       });
+
+    // Navigate to /search?q=... when on non-feed pages or when scoped chip was dismissed
+    const p = location.pathname;
+    const isFeedFilterRoute =
+      p === '/' || p === '/popular' || p === '/news' || p.startsWith('/c/');
+    if (!isFeedFilterRoute || !activeScope) {
+      if (!isFeedFilterRoute || p === '/search' || (currentRouteScope && !activeScope)) {
+        navigate(`/search?q=${encodeURIComponent(trimmed)}`);
+      }
+    }
   };
 
   const handleRemoveRecentSearch = (e, itemToRemove) => {
@@ -250,6 +287,7 @@ export const Navbar = ({
   const avatarInitial = (displayName || 'U').charAt(0).toUpperCase();
 
   return (
+    <>
     <header className={`reddit-navbar ${isHiddenOnMobile ? 'mobile-nav-hidden' : ''}`}>
       {/* 1. Left: Mobile Menu Button + Brand Logo + Text (Reddit-style) */}
       <div className="reddit-nav-left">
@@ -492,6 +530,7 @@ export const Navbar = ({
           type="button"
           className="reddit-icon-action nav-action-ad"
           title="Advertise on NewsCuddle"
+          onClick={() => setShowAdvertiseModal(true)}
         >
           <Megaphone size={18} />
         </button>
@@ -500,9 +539,11 @@ export const Navbar = ({
         <button
           type="button"
           className="reddit-icon-action nav-action-chat"
-          title="Discussions & Chat"
+          title="Messages & Discussions"
+          onClick={() => setInboxModalTab('messages')}
         >
           <MessageSquare size={19} />
+          {unreadStats.messages > 0 && <span className="reddit-unread-dot"></span>}
         </button>
 
         {/* + Create Pill Button */}
@@ -521,10 +562,10 @@ export const Navbar = ({
           type="button"
           className="reddit-icon-action nav-action-notifications"
           title="Notifications"
-          onClick={() => setHasUnread(false)}
+          onClick={() => setInboxModalTab('notifications')}
         >
           <Bell size={19} />
-          {hasUnread && <span className="reddit-unread-dot"></span>}
+          {unreadStats.notifications > 0 && <span className="reddit-unread-dot"></span>}
         </button>
 
         {/* Compact Reddit-Style Profile Avatar (No wide name pill) */}
@@ -622,5 +663,87 @@ export const Navbar = ({
         </div>
       </div>
     </header>
+
+    {/* Inbox / Notifications & Direct Messages Modal */}
+    {inboxModalTab && (
+      <div className="onboarding-overlay" onClick={() => setInboxModalTab(null)}>
+        <div
+          className="onboarding-modal-container"
+          style={{ maxWidth: '540px', width: '94%' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            className="onboarding-card animate-fade-in"
+            style={{ padding: '1.5rem', maxHeight: '82vh', display: 'flex', flexDirection: 'column' }}
+          >
+            <InboxDrawer
+              initialTab={inboxModalTab}
+              onClose={() => setInboxModalTab(null)}
+              onUnreadUpdate={(next) => {
+                if (typeof next === 'function') {
+                  setUnreadStats(next);
+                } else {
+                  setUnreadStats(next);
+                }
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* Advertise Modal */}
+    {showAdvertiseModal && (
+      <div className="onboarding-overlay" onClick={() => setShowAdvertiseModal(false)}>
+        <div
+          className="onboarding-modal-container"
+          style={{ maxWidth: '480px', width: '94%' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="onboarding-card animate-fade-in" style={{ padding: '1.75rem' }}>
+            <div className="modal-header-with-close">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: '50%',
+                    backgroundColor: '#e6f6ee',
+                    color: '#008751',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Megaphone size={18} />
+                </div>
+                <div>
+                  <h3 className="modal-title" style={{ margin: 0 }}>Advertise on NewsCuddle</h3>
+                  <span className="modal-subtitle">Institutional &amp; Desk Sponsorships</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-icon-btn"
+                onClick={() => setShowAdvertiseModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ margin: '1rem 0 1.25rem', fontSize: '0.88rem', color: '#475569', lineHeight: 1.6 }}>
+              Reach professionals, technologists, and community leaders across targeted editorial desks with zero tracking bloat. Contact <strong>sponsor@newscuddle.com</strong> for sponsorship inquiries and media kits.
+            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setShowAdvertiseModal(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };

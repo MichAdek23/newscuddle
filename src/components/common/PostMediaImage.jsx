@@ -19,6 +19,7 @@ import { formatMediaUrl } from '../../services/api';
  */
 export default function PostMediaImage({
   src,
+  mediaUrl,
   alt = 'Post media',
   className = '',
   wrapperClassName = '',
@@ -36,7 +37,7 @@ export default function PostMediaImage({
   const [isZoomed, setIsZoomed] = useState(false);
 
   const navigate = useNavigate();
-  const resolvedUrl = formatMediaUrl(src);
+  const resolvedUrl = formatMediaUrl(src || mediaUrl);
 
   // Keyboard shortcut listener to close preview on ESC
   useEffect(() => {

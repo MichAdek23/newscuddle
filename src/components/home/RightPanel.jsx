@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { feedApi, userApi, formatMediaUrl } from '../../services/api';
+import { feedApi, userApi, inboxApi, formatMediaUrl } from '../../services/api';
 import {
   Home,
   Clock,
@@ -1182,15 +1182,22 @@ export const RightPanel = ({
                 </div>
               ) : (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     if (!modMessageText.trim()) return;
-                    setModMessageSent(true);
-                    setTimeout(() => {
-                      setModMessageSent(false);
-                      setModMessageText('');
-                      setShowMessageModsModal(false);
-                    }, 1400);
+                    try {
+                      await inboxApi.sendModmail({
+                        communitySlug: community.name,
+                        communityName: community.label || community.name,
+                        content: modMessageText.trim(),
+                      });
+                      setModMessageSent(true);
+                      setTimeout(() => {
+                        setModMessageSent(false);
+                        setModMessageText('');
+                        setShowMessageModsModal(false);
+                      }, 1400);
+                    } catch (_) {}
                   }}
                   className="create-community-form"
                 >
@@ -1282,15 +1289,21 @@ export const RightPanel = ({
                 </div>
               ) : (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     if (!userMessageText.trim()) return;
-                    setUserMessageSent(true);
-                    setTimeout(() => {
-                      setUserMessageSent(false);
-                      setUserMessageText('');
-                      setShowMessageUserModal(false);
-                    }, 1400);
+                    try {
+                      await inboxApi.sendMessage({
+                        recipientUsername: author.username,
+                        content: userMessageText.trim(),
+                      });
+                      setUserMessageSent(true);
+                      setTimeout(() => {
+                        setUserMessageSent(false);
+                        setUserMessageText('');
+                        setShowMessageUserModal(false);
+                      }, 1400);
+                    } catch (_) {}
                   }}
                   className="create-community-form"
                 >

@@ -1,3 +1,8 @@
+export const isGoogleAuthConfigured = () => {
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  return Boolean(clientId && clientId.trim());
+};
+
 /**
  * Triggers official Google OAuth 2.0 flow using Google Identity Services (GIS).
  * Opens Google's native authorization window directly with zero custom interstitial modals.
@@ -6,7 +11,7 @@ export const triggerGoogleAuth = ({ onToken, onError }) => {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   if (!clientId || !clientId.trim()) {
-    throw new Error('Google Client ID is not configured. Please set VITE_GOOGLE_CLIENT_ID in frontend/.env');
+    throw new Error('Google Sign-In is not configured in this environment yet. Please use email sign-up or login.');
   }
 
   // Priority 1: Google OAuth2 token client (official Google popup window)

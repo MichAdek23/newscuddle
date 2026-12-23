@@ -38,6 +38,8 @@ export const ENDPOINTS = {
     RESEND_OTP: `${API_BASE_URL}/auth/resend-otp`,
     RESET_PASSWORD: `${API_BASE_URL}/auth/reset-password`,
     GOOGLE: `${API_BASE_URL}/auth/google`,
+    ME: `${API_BASE_URL}/auth/me`,
+    CONFIG: `${API_BASE_URL}/auth/config`,
   },
   ONBOARDING: {
     CATALOG: `${API_BASE_URL}/onboarding/catalog`,
@@ -48,9 +50,17 @@ export const ENDPOINTS = {
     INTERESTS: `${API_BASE_URL}/onboarding/interests`,
   },
   SEARCH: {
+    QUERY: `${API_BASE_URL}/search`,
     RECORD: `${API_BASE_URL}/search/record`,
     RECENT: `${API_BASE_URL}/search/recent`,
     TRENDING: `${API_BASE_URL}/trending`,
+  },
+  NOTIFICATIONS: {
+    LIST: `${API_BASE_URL}/notifications`,
+    READ: `${API_BASE_URL}/notifications/read`,
+  },
+  MESSAGES: {
+    BASE: `${API_BASE_URL}/messages`,
   },
   TRENDING: `${API_BASE_URL}/trending`,
   TELEMETRY: {
@@ -88,6 +98,7 @@ export const ENDPOINTS = {
     PIN: `${API_BASE_URL}/communities/pin`,
     USER_STATE: `${API_BASE_URL}/communities/user-state`,
     DETAILS: `${API_BASE_URL}/communities/details`,
+    MODMAIL: `${API_BASE_URL}/communities/modmail`,
   },
   USER: {
     DETAILS: `${API_BASE_URL}/user/details`,
@@ -104,27 +115,36 @@ export const ENDPOINTS = {
   },
 };
 
+export function getStoredSession() {
+  for (const storage of [localStorage, sessionStorage]) {
+    try {
+      const raw = storage.getItem('newscuddle_auth_session');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.user && parsed?.token) {
+          return parsed;
+        }
+      }
+    } catch (_) {
+      // Ignore malformed storage entries
+    }
+  }
+  return null;
+}
+
 /**
  * Universal JSON request wrapper
  * Automatically injects auth tokens, handles timeouts, and parses errors
  */
 async function apiRequest(url, options = {}) {
-  let token = null;
-  let userId = null;
-  try {
-    const session = localStorage.getItem('newscuddle_auth_session');
-    if (session) {
-      const parsed = JSON.parse(session);
-      token = parsed?.token || null;
-      userId = parsed?.user?.id || parsed?.user?._id || null;
-    }
-  } catch (e) {
-    // Session parse error ignored
-  }
+  const session = getStoredSession();
+  const token = session?.token || null;
+  const userId = session?.user?.id || session?.user?._id || null;
 
   const headers = {
     ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(userId ? { 'X-User-ID': userId } : {}),
     ...options.headers,
   };
 
@@ -237,6 +257,16 @@ export const authApi = {
       body: JSON.stringify(body),
     });
   },
+
+  /**
+   * Fetch fresh authenticated user state
+   */
+  getMe: () => apiRequest(ENDPOINTS.AUTH.ME, { method: 'GET' }),
+
+  /**
+   * Fetch public auth feature configuration
+   */
+  getConfig: () => apiRequest(ENDPOINTS.AUTH.CONFIG, { method: 'GET' }),
 };
 
 /**
@@ -250,17 +280,19 @@ export const systemApi = {
  * Search & Machine Learning Intelligence Service
  */
 function getStoredUserId() {
-  try {
-    const session = localStorage.getItem('newscuddle_auth_session');
-    if (session) {
-      const parsed = JSON.parse(session);
-      return parsed?.user?.id || parsed?.user?._id || null;
-    }
-  } catch (_) {}
-  return null;
+  const session = getStoredSession();
+  return session?.user?.id || session?.user?._id || null;
 }
 
 export const searchApi = {
+  searchContent: (query, type = 'all', limit = 20) => {
+    const params = new URLSearchParams();
+    if (query) params.append('q', query);
+    if (type) params.append('type', type);
+    if (limit) params.append('limit', String(limit));
+    return apiRequest(`${ENDPOINTS.SEARCH.QUERY}?${params.toString()}`, { method: 'GET' });
+  },
+
   recordSearch: (query, sessionId) => {
     const userId = getStoredUserId();
     return apiRequest(ENDPOINTS.SEARCH.RECORD, {
@@ -832,6 +864,52 @@ export const newsApi = {
     }),
 };
 
+export const inboxApi = {
+  getNotifications: () => {
+    const userId = getStoredUserId();
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    return apiRequest(`${ENDPOINTS.NOTIFICATIONS.LIST}${qs}`, { method: 'GET' });
+  },
+
+  markNotificationsRead: (notificationId = '') => {
+    const userId = getStoredUserId();
+    return apiRequest(ENDPOINTS.NOTIFICATIONS.READ, {
+      method: 'POST',
+      body: JSON.stringify({ userId, notificationId }),
+    });
+  },
+
+  getConversations: () => {
+    const userId = getStoredUserId();
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    return apiRequest(`${ENDPOINTS.MESSAGES.BASE}${qs}`, { method: 'GET' });
+  },
+
+  getThread: (withUsername) => {
+    const userId = getStoredUserId();
+    const params = new URLSearchParams();
+    if (userId) params.append('userId', userId);
+    if (withUsername) params.append('with', withUsername);
+    return apiRequest(`${ENDPOINTS.MESSAGES.BASE}?${params.toString()}`, { method: 'GET' });
+  },
+
+  sendMessage: ({ recipientUsername, content }) => {
+    const userId = getStoredUserId();
+    return apiRequest(ENDPOINTS.MESSAGES.BASE, {
+      method: 'POST',
+      body: JSON.stringify({ userId, recipientUsername, content }),
+    });
+  },
+
+  sendModmail: ({ communitySlug, communityName, content }) => {
+    const userId = getStoredUserId();
+    return apiRequest(ENDPOINTS.COMMUNITIES.MODMAIL, {
+      method: 'POST',
+      body: JSON.stringify({ userId, communitySlug, communityName, content }),
+    });
+  },
+};
+
 export default {
   ENDPOINTS,
   auth: authApi,
@@ -842,6 +920,7 @@ export default {
   onboarding: onboardingApi,
   feed: feedApi,
   news: newsApi,
+  inbox: inboxApi,
   community: communityApi,
   comments: commentApi,
   user: userApi,

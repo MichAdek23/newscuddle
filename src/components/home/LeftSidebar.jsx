@@ -168,6 +168,7 @@ export const LeftSidebar = ({
 
   // Form state for Start Community Modal
   const [newCommName, setNewCommName] = useState('');
+  const [newCommLabel, setNewCommLabel] = useState('');
   const [newCommCategory, setNewCommCategory] = useState('technology');
   const [newCommDescription, setNewCommDescription] = useState('');
   const [createError, setCreateError] = useState('');
@@ -245,7 +246,8 @@ export const LeftSidebar = ({
     const newComm = {
       id: `custom_${clean}`,
       name: `c/${clean}`,
-      label: newCommDescription || `c/${clean} Community`,
+      label: newCommLabel.trim() || `c/${clean} Community`,
+      description: newCommDescription.trim() || `Community circle for c/${clean} on NewsCuddle.`,
       category: newCommCategory,
       createdAt: new Date().toISOString(),
       isOwner: true,
@@ -265,6 +267,7 @@ export const LeftSidebar = ({
     }
 
     setNewCommName('');
+    setNewCommLabel('');
     setNewCommDescription('');
     setCreateError('');
     setShowCreateModal(false);
@@ -743,6 +746,17 @@ export const LeftSidebar = ({
                 </div>
 
                 <div className="form-group-field">
+                  <label className="form-field-label">COMMUNITY DISPLAY TITLE</label>
+                  <input
+                    type="text"
+                    className="modal-select-field"
+                    placeholder="Quantum Computing & Systems"
+                    value={newCommLabel}
+                    onChange={(e) => setNewCommLabel(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group-field">
                   <label className="form-field-label">PRIMARY EDITORIAL DESK</label>
                   <select
                     className="modal-select-field"
@@ -867,20 +881,22 @@ export const LeftSidebar = ({
                 {/* 1. COMMUNITIES YOU'RE IN */}
                 {manageTab === 'joined' && (
                   <>
-                    {joinedCanonicalDesks
+                    {[...joinedCanonicalDesks, ...joinedCustomCommunities]
                       .filter(
-                        (d) =>
-                          d.label.toLowerCase().includes(manageSearch.toLowerCase()) ||
-                          d.name.toLowerCase().includes(manageSearch.toLowerCase())
+                        (d, idx, arr) =>
+                          arr.findIndex((x) => x.id === d.id) === idx &&
+                          ((d.label || '').toLowerCase().includes(manageSearch.toLowerCase()) ||
+                            (d.name || '').toLowerCase().includes(manageSearch.toLowerCase()))
                       )
                       .map((desk) => {
-                        const Icon = desk.icon;
+                        const Icon = desk.icon || Users;
+                        const deskColor = desk.color || '#008751';
                         const isPinned = pinnedDeskIds.includes(desk.id);
                         return (
                           <div key={desk.id} className="manage-desk-card">
                             <div
                               className="desk-avatar-icon"
-                              style={{ backgroundColor: `${desk.color}18`, color: desk.color, width: 34, height: 34 }}
+                              style={{ backgroundColor: `${deskColor}18`, color: deskColor, width: 34, height: 34 }}
                             >
                               <Icon size={18} />
                             </div>
@@ -921,7 +937,7 @@ export const LeftSidebar = ({
                         );
                       })}
 
-                    {joinedCanonicalDesks.length === 0 && (
+                    {joinedCanonicalDesks.length === 0 && joinedCustomCommunities.length === 0 && (
                       <div className="manage-empty-state">
                         <div className="manage-empty-icon-wrap">
                           <Users size={28} />

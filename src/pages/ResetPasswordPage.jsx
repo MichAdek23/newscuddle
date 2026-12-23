@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Eye, EyeOff, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const ResetPasswordPage = () => {
-  const { resetPassword, isLoading, alert, showAlert } = useAuth();
+  const { resetPassword, pendingEmail, isLoading, alert, showAlert } = useAuth();
   const navigate = useNavigate();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,13 +74,20 @@ export const ResetPasswordPage = () => {
           <div className="input-wrapper">
             <input
               id="reset-confirm-password"
-              type={showPassword ? 'text' : 'password'}
+              type={showConfirmPassword ? 'text' : 'password'}
               className="form-input has-suffix"
               placeholder="••••••••••••"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
             />
+            <button
+              type="button"
+              className="input-suffix-btn"
+              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+            >
+              {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
           </div>
         </div>
 
@@ -94,6 +102,16 @@ export const ResetPasswordPage = () => {
           <ArrowRight size={16} />
         </button>
       </form>
+
+      {!pendingEmail && (
+        <div className="auth-subheading" style={{ marginTop: '1rem', justifyContent: 'center' }}>
+          <Link to="/forgot-password" className="auth-link">Request a new reset code</Link>
+        </div>
+      )}
+
+      <div className="auth-subheading" style={{ marginTop: '1.25rem', justifyContent: 'center' }}>
+        <Link to="/login" className="auth-link">Back to Sign In</Link>
+      </div>
 
       <div className="auth-footer">
         © 2026 NewsCuddle Inc.

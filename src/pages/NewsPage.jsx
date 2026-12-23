@@ -17,6 +17,9 @@ export const NewsPage = () => {
   const { searchQuery = '', onRecordRecentView } = context;
 
   const [articles, setArticles] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortMode, setSortMode] = useState('recommended');
   const [loading, setLoading] = useState(true);
 
   const effectiveSearch = (searchQuery || '').trim();
@@ -25,8 +28,8 @@ export const NewsPage = () => {
     setLoading(true);
     try {
       const res = await newsApi.getNews({
-        category: 'all',
-        sort: 'recommended',
+        category: selectedCategory,
+        sort: sortMode,
         search: effectiveSearch,
         page: 1,
         limit: 36,
@@ -44,6 +47,10 @@ export const NewsPage = () => {
           .map(normalizeUserNewsItem)
           .filter(Boolean);
         setArticles(cleaned);
+        if (Array.isArray(res.categories)) {
+          setCategories(res.categories);
+        }
+        setLoading(false);
         return;
       }
     } catch (_) {
@@ -71,7 +78,7 @@ export const NewsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [effectiveSearch]);
+  }, [effectiveSearch, selectedCategory, sortMode]);
 
   useEffect(() => {
     let active = true;
@@ -132,11 +139,12 @@ export const NewsPage = () => {
         bc.onmessage = (event) => {
           const msg = event?.data;
           if (!msg) return;
-          if (msg.type === 'POST_CREATED' && msg.post) {
+          const t = String(msg.type || '').toLowerCase();
+          if (t === 'post_created' && msg.post) {
             handlePostCreated({ detail: msg.post });
-          } else if (msg.type === 'POST_UPDATED' && msg.post) {
+          } else if (t === 'post_updated' && msg.post) {
             handlePostUpdated({ detail: msg.post });
-          } else if (msg.type === 'POST_DELETED' && msg.postId) {
+          } else if (t === 'post_deleted' && msg.postId) {
             handlePostDeleted({ detail: { postId: msg.postId } });
           }
         };
@@ -205,6 +213,52 @@ export const NewsPage = () => {
 
   return (
     <main className="news-wire-page-container">
+      {/* Category & Sort Filter Bar */}
+      {(categories.length > 1 || articles.length > 0) && (
+        <div
+          className="explore-search-filter-card"
+          style={{
+            marginBottom: '1.15rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <div className="explore-tabs-row" style={{ flexWrap: 'wrap', gap: '0.45rem' }}>
+            {(categories.length > 0
+              ? categories
+              : [{ id: 'all', label: 'All News', count: articles.length }]
+            ).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                className={`explore-tab-btn ${selectedCategory === cat.id ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(cat.id)}
+              >
+                {cat.label}
+                {typeof cat.count === 'number' ? ` (${cat.count})` : ''}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            {['recommended', 'latest', 'trending'].map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`reddit-sort-btn ${sortMode === mode ? 'active' : ''}`}
+                onClick={() => setSortMode(mode)}
+                style={{ textTransform: 'capitalize' }}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {loading && displayedArticles.length === 0 ? (
         <div className="news-cards-grid">
           {[1, 2, 3, 4, 5, 6].map((n) => (

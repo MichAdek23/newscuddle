@@ -108,7 +108,7 @@ export const NewsDetailPage = () => {
       }
 
       try {
-        const postRes = await feedApi.getPostDetail(id);
+        const postRes = await feedApi.getPost(id);
         if (!isMounted) return;
         const rawPost = postRes?.post || postRes?.item || null;
         if (rawPost) {

@@ -13,6 +13,7 @@ import { PopularPage } from './pages/PopularPage';
 import { NewsPage } from './pages/NewsPage';
 import { NewsDetailPage } from './pages/NewsDetailPage';
 import { ExplorePage } from './pages/ExplorePage';
+import { SearchPage } from './pages/SearchPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { CreatePostPage } from './pages/CreatePostPage';
@@ -70,6 +71,7 @@ export default function App() {
             <Route path="/news" element={<NewsPage />} />
             <Route path="/news/:id" element={<NewsDetailPage />} />
             <Route path="/explore" element={<ExplorePage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/c/:slug" element={<CommunityPage />} />
 
             {/* User Profile Routes in Main Feed (No Right Sidebar) */}

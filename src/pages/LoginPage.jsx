@@ -24,7 +24,7 @@ export const LoginPage = () => {
       showAlert('Please enter your password.', 'error');
       return;
     }
-    const result = await login(email, password);
+    const result = await login(email, password, rememberMe);
     if (result?.requiresVerification) {
       navigate('/verify-otp');
     } else if (result?.success) {
@@ -73,7 +73,13 @@ export const LoginPage = () => {
       {/* Google Login Button */}
       <SocialAuthButton
         label="Log in with Google"
-        onClick={handleGoogleLogin}
+        onClick={() => {
+          if (!import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()) {
+            showAlert('Google Sign-In is not configured in this environment yet. Please sign in with your email and password below.', 'error');
+            return;
+          }
+          handleGoogleLogin();
+        }}
       />
 
       {/* Divider */}

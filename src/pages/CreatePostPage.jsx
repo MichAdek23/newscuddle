@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { feedApi } from '../services/api';
+import { feedApi, formatMediaUrl } from '../services/api';
 import { RightPanel } from '../components/home/RightPanel';
 import {
   ChevronDown,
@@ -206,11 +206,11 @@ export const CreatePostPage = () => {
   };
 
   // Trigger analysis for URL or preset GIF
-  const triggerUrlAnalysis = async (url, type = 'image') => {
+  const triggerUrlAnalysis = async (url) => {
     if (!url) return;
     setIsAnalyzing(true);
     try {
-      const res = await feedApi.analyzeMedia({ url, mediaType: type });
+      const res = await feedApi.analyzeMedia(url);
       if (res && res.success && res.analysis) {
         setMediaAnalysis(res.analysis);
       }
@@ -351,11 +351,13 @@ export const CreatePostPage = () => {
       const deskColor = destination?.color || firstDesk?.color || '#008751';
 
       const payload = {
+        userId: user?.id || user?._id || '',
         title: title.trim(),
         content: bodyText.trim(),
         summary: bodyText.trim() ? bodyText.trim().slice(0, 240) : (imageCaption || title.trim()),
         author: user?.username || user?.name || '',
         authorRole: user?.role || '',
+        authorAvatar: user?.avatarUrl || '',
         desk: deskId,
         deskSlug: deskSlug,
         deskName: deskName,
@@ -737,7 +739,7 @@ export const CreatePostPage = () => {
                 </div>
 
                 <div className="preview-img-wrapper">
-                  <img src={mediaUrl} alt="Attached Media" className="preview-media-img" />
+                  <img src={formatMediaUrl(mediaUrl)} alt="Attached Media" className="preview-media-img" />
                 </div>
 
                 {/* Caption input */}

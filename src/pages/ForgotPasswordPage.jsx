@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
@@ -62,6 +62,11 @@ export const ForgotPasswordPage = () => {
           <ArrowRight size={16} />
         </button>
       </form>
+
+      <div className="auth-subheading" style={{ marginTop: '1.25rem', justifyContent: 'center' }}>
+        <span>Remembered your password?</span>
+        <Link to="/login" className="auth-link">Sign In</Link>
+      </div>
 
       <div className="auth-footer">
         © 2026 NewsCuddle Inc.

@@ -178,7 +178,7 @@ export const ExplorePage = () => {
               className={`explore-tab-btn ${activeTab === 'custom' ? 'active' : ''}`}
               onClick={() => setActiveTab('custom')}
             >
-              User Created ({(customCommunities || []).length})
+              User Created ({allCommunitiesList.filter((c) => !c.isCanonical).length})
             </button>
           </div>
         </div>

@@ -438,6 +438,7 @@ export const OnboardingModalFlow = () => {
 
   // ---------------- STEP 3: INTERESTS STATE ----------------
   const [dbCatalogTopics, setDbCatalogTopics] = useState([]);
+  const [topicSlugByName, setTopicSlugByName] = useState({});
   const [interestSearchQuery, setInterestSearchQuery] = useState('');
   const [selectedInterests, setSelectedInterests] = useState(user?.interests || []);
   const [customInterests, setCustomInterests] = useState([]);
@@ -450,9 +451,24 @@ export const OnboardingModalFlow = () => {
     onboardingApi
       .getCatalog()
       .then((res) => {
-        if (Array.isArray(res?.topics) && res.topics.length > 0) {
-          const names = res.topics.map((t) => (typeof t === 'string' ? t : t.name));
+        const rawTopics = Array.isArray(res?.interests) && res.interests.length > 0
+          ? res.interests
+          : (Array.isArray(res?.topics) ? res.topics : []);
+        if (rawTopics.length > 0) {
+          const names = [];
+          const slugMap = {};
+          for (const t of rawTopics) {
+            if (typeof t === 'string') {
+              names.push(t);
+            } else if (t?.name) {
+              names.push(t.name);
+              if (t.slug) {
+                slugMap[t.name] = t.slug;
+              }
+            }
+          }
           setDbCatalogTopics(names);
+          setTopicSlugByName(slugMap);
         }
       })
       .catch((err) => {
@@ -531,14 +547,17 @@ export const OnboardingModalFlow = () => {
     setIsSubmittingInterests(true);
     const durationMs = Date.now() - stepStartTime;
     try {
-      // Map names to slugs
-      const slugs = selectedInterests.map((name) =>
-        name
+      // Map names to slugs (preferring exact MongoDB slug, matching Go onboarding.Slugify for fallback)
+      const slugs = selectedInterests.map((name) => {
+        if (topicSlugByName[name]) return topicSlugByName[name];
+        return name
           .toLowerCase()
-          .replace(/&/g, 'and')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/&/g, ' and ')
           .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-      );
+          .replace(/^-+|-+$/g, '');
+      });
 
       const res = await onboardingApi.saveInterests({
         userId: user?.id || user?._id,

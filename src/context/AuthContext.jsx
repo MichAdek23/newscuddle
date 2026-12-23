@@ -1,39 +1,33 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authApi } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { authApi, getStoredSession } from '../services/api';
 
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = 'newscuddle_auth_session';
 const PENDING_EMAIL_KEY = 'newscuddle_pending_email';
 const OTP_PURPOSE_KEY = 'newscuddle_otp_purpose';
+const VERIFIED_OTP_KEY = 'newscuddle_verified_otp';
+
+function persistSession(payload, remember = true) {
+  const serialized = JSON.stringify(payload);
+  if (remember) {
+    localStorage.setItem(STORAGE_KEY, serialized);
+    sessionStorage.removeItem(STORAGE_KEY);
+  } else {
+    sessionStorage.setItem(STORAGE_KEY, serialized);
+    localStorage.removeItem(STORAGE_KEY);
+  }
+}
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.user && parsed.token) {
-          return parsed.user;
-        }
-      }
-    } catch (e) {
-      console.error('Failed to restore auth session:', e);
-    }
-    return null;
+    const saved = getStoredSession();
+    return saved?.user || null;
   });
 
   const [token, setToken] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.token || null;
-      }
-    } catch (e) {
-      console.error('Failed to restore auth token:', e);
-    }
-    return null;
+    const saved = getStoredSession();
+    return saved?.token || null;
   });
 
   const [pendingEmail, setPendingEmailState] = useState(() => {
@@ -42,6 +36,10 @@ export const AuthProvider = ({ children }) => {
 
   const [otpPurpose, setOtpPurposeState] = useState(() => {
     return sessionStorage.getItem(OTP_PURPOSE_KEY); // 'account_verification' | 'password_reset'
+  });
+
+  const [verifiedOtpCode, setVerifiedOtpCodeState] = useState(() => {
+    return sessionStorage.getItem(VERIFIED_OTP_KEY) || '';
   });
 
   const setPendingEmail = (email) => {
@@ -62,20 +60,50 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const setVerifiedOtpCode = (code) => {
+    setVerifiedOtpCodeState(code);
+    if (code) {
+      sessionStorage.setItem(VERIFIED_OTP_KEY, code);
+    } else {
+      sessionStorage.removeItem(VERIFIED_OTP_KEY);
+    }
+  };
+
   const [isLoading, setIsLoading] = useState(false);
   const [alert, setAlert] = useState(null); // { type: 'error' | 'success', message: '' }
 
-  const showAlert = (message, type = 'error') => {
+  // Refresh user state from MongoDB when a session exists on boot
+  useEffect(() => {
+    const saved = getStoredSession();
+    if (!saved?.user || !saved?.token) return;
+    let isMounted = true;
+    authApi
+      .getMe()
+      .then((res) => {
+        if (!isMounted || !res?.success || !res?.user) return;
+        setUser(res.user);
+        const remember = Boolean(localStorage.getItem(STORAGE_KEY));
+        persistSession({ user: res.user, token: saved.token }, remember);
+      })
+      .catch(() => {
+        // Keep cached session if offline
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const showAlert = useCallback((message, type = 'error') => {
     setAlert({ type, message });
     setTimeout(() => {
       setAlert(null);
     }, 6000);
-  };
+  }, []);
 
-  const clearAlert = () => setAlert(null);
+  const clearAlert = useCallback(() => setAlert(null), []);
 
   // Authenticate user with Go + MongoDB Atlas
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = true) => {
     setIsLoading(true);
     clearAlert();
     try {
@@ -97,7 +125,7 @@ export const AuthProvider = ({ children }) => {
       // User is verified: initialize session
       setUser(data.user);
       setToken(data.token);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: data.user, token: data.token }));
+      persistSession({ user: data.user, token: data.token }, rememberMe);
       showAlert('Signed in successfully!', 'success');
       return { success: true };
     } catch (err) {
@@ -134,6 +162,14 @@ export const AuthProvider = ({ children }) => {
         confirmPassword,
       });
 
+      if (data.token && data.user && !data.requiresVerification) {
+        setUser(data.user);
+        setToken(data.token);
+        persistSession({ user: data.user, token: data.token }, true);
+        showAlert(data.message || 'Account created! Welcome to NewsCuddle.', 'success');
+        return { success: true };
+      }
+
       // Account created -> save pending email and switch to OTP verification
       const userEmail = data.email || email;
       setPendingEmail(userEmail);
@@ -149,16 +185,16 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Real-time username availability check against MongoDB
-  const checkUsernameAvailability = async (username) => {
+  const checkUsernameAvailability = useCallback(async (username) => {
     const clean = username.replace(/^@/, '').trim();
     if (!clean) return { available: false, message: '' };
 
     try {
       return await authApi.checkUsername(clean);
-    } catch (err) {
+    } catch (_) {
       return { available: false, valid: false, message: 'Server unavailable for username verification' };
     }
-  };
+  }, []);
 
   // Password reset request
   const requestPasswordReset = async (email) => {
@@ -172,6 +208,7 @@ export const AuthProvider = ({ children }) => {
       const data = await authApi.forgotPassword(email);
       setPendingEmail(email);
       setOtpPurpose('password_reset');
+      setVerifiedOtpCode('');
       showAlert(data.message || 'A 6-digit verification code has been sent to your email.', 'success');
       return { success: true };
     } catch (err) {
@@ -183,35 +220,44 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Verify OTP for either account activation or password reset
-  const verifyOtp = async (code) => {
+  const verifyOtp = async (code, overrideEmail) => {
     setIsLoading(true);
     clearAlert();
     try {
       if (!code || code.length < 6) {
         throw new Error('Please enter a valid 6-digit code.');
       }
-      if (!pendingEmail) {
-        throw new Error('Session email missing. Please restart the process from login or signup.');
+      const targetEmail = (overrideEmail || pendingEmail || '').trim();
+      if (!targetEmail) {
+        throw new Error('Please enter the email address associated with your account.');
+      }
+      if (overrideEmail && overrideEmail !== pendingEmail) {
+        setPendingEmail(targetEmail);
       }
 
+      const activePurpose = otpPurpose || 'account_verification';
       const data = await authApi.verifyOtp({
-        email: pendingEmail,
+        email: targetEmail,
         code,
-        type: otpPurpose,
+        type: activePurpose,
       });
 
       // Flow 1: Account verification completed -> User is now verified and gets access to application
-      if (otpPurpose === 'account_verification') {
+      if (activePurpose === 'account_verification') {
         if (data.user && data.token) {
           setUser(data.user);
           setToken(data.token);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: data.user, token: data.token }));
+          persistSession({ user: data.user, token: data.token }, true);
         }
+        setPendingEmail('');
+        setOtpPurpose('');
+        setVerifiedOtpCode('');
         showAlert('Account verified successfully! Welcome to NewsCuddle.', 'success');
         return { success: true, verified: true };
       }
 
       // Flow 2: Password reset OTP verified -> Proceed to set new password
+      setVerifiedOtpCode(code);
       showAlert('Code verified! Please enter your new password.', 'success');
       return { success: true, proceedToReset: true };
     } catch (err) {
@@ -223,17 +269,21 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Resend fresh OTP
-  const resendOtp = async () => {
-    if (!pendingEmail) {
-      showAlert('No pending email address found.', 'error');
+  const resendOtp = async (overrideEmail) => {
+    const targetEmail = (overrideEmail || pendingEmail || '').trim();
+    if (!targetEmail) {
+      showAlert('Please enter your email address first.', 'error');
       return false;
+    }
+    if (overrideEmail && overrideEmail !== pendingEmail) {
+      setPendingEmail(targetEmail);
     }
     try {
       const data = await authApi.resendOtp({
-        email: pendingEmail,
-        type: otpPurpose,
+        email: targetEmail,
+        type: otpPurpose || 'account_verification',
       });
-      showAlert(data.message || 'A new verification code has been sent to ' + pendingEmail, 'success');
+      showAlert(data.message || 'A new verification code has been sent to ' + targetEmail, 'success');
       return true;
     } catch (err) {
       showAlert(err.message, 'error');
@@ -246,6 +296,9 @@ export const AuthProvider = ({ children }) => {
     setIsLoading(true);
     clearAlert();
     try {
+      if (!pendingEmail) {
+        throw new Error('Reset session expired. Please request a new password reset code.');
+      }
       if (!newPassword || newPassword.length < 6) {
         throw new Error('Password must be at least 6 characters long.');
       }
@@ -255,10 +308,13 @@ export const AuthProvider = ({ children }) => {
 
       const data = await authApi.resetPassword({
         email: pendingEmail,
-        code,
+        code: code || verifiedOtpCode || '',
         newPassword,
       });
 
+      setPendingEmail('');
+      setOtpPurpose('');
+      setVerifiedOtpCode('');
       showAlert(data.message || 'Password updated successfully! Please log in.', 'success');
       return { success: true };
     } catch (err) {
@@ -283,7 +339,7 @@ export const AuthProvider = ({ children }) => {
       }
       setUser(data.user);
       setToken(data.token);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: data.user, token: data.token }));
+      persistSession({ user: data.user, token: data.token }, true);
       showAlert(data.message || 'Signed in with Google!', 'success');
       return { success: true, isNewUser: data.isNewUser, user: data.user };
     } catch (err) {
@@ -301,9 +357,9 @@ export const AuthProvider = ({ children }) => {
         ? updatedUserOrFields(prev)
         : { ...prev, ...updatedUserOrFields };
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        const parsed = saved ? JSON.parse(saved) : {};
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, user: merged }));
+        const saved = getStoredSession();
+        const remember = Boolean(localStorage.getItem(STORAGE_KEY));
+        persistSession({ ...(saved || {}), user: merged }, remember || !sessionStorage.getItem(STORAGE_KEY));
       } catch (_) {}
 
       // Dispatch global profile synchronization event across all visual components
@@ -323,6 +379,10 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setToken(null);
     localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(PENDING_EMAIL_KEY);
+    sessionStorage.removeItem(OTP_PURPOSE_KEY);
+    sessionStorage.removeItem(VERIFIED_OTP_KEY);
     showAlert('You have been logged out.', 'success');
   };
 

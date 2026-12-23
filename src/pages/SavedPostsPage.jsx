@@ -246,14 +246,17 @@ export const SavedPostsPage = () => {
                 {post.summary && <p className="reddit-post-summary">{post.summary}</p>}
 
                 {/* Media Image */}
-                {post.hasMedia && post.mediaUrl && (
-                  <div className="reddit-post-media-wrap">
-                    <PostMediaImage
-                      mediaUrl={post.mediaUrl}
-                      alt={post.title}
-                      className="reddit-post-img"
-                    />
-                  </div>
+                {(post.mediaUrl || post.imageUrl) && (
+                  <PostMediaImage
+                    src={post.mediaUrl || post.imageUrl}
+                    alt={post.title}
+                    aspectRatio={post.aspectRatio || post.mediaAnalysis?.aspectRatioLabel}
+                    isAnimated={post.mediaType === 'gif' || post.mediaAnalysis?.isAnimated}
+                    frameCount={post.mediaAnalysis?.frameCount}
+                    caption={post.imageCaption}
+                    postDetailPath={postDetailPath}
+                    enablePreview={true}
+                  />
                 )}
 
                 {/* Post Footer */}

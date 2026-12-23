@@ -230,12 +230,14 @@ export const CreatePostModal = ({
       }
 
       const postPayload = {
+        userId: user?.id || user?._id || '',
+        isUserPost: targetType === 'personal',
         title: title.trim(),
         content: content.trim(),
         summary: summary.trim() || content.trim().slice(0, 240) || title.trim(),
         author: authorName,
         authorRole,
-        authorAvatar: user?.avatar || '',
+        authorAvatar: user?.avatarUrl || '',
         desk,
         deskName,
         deskSlug,

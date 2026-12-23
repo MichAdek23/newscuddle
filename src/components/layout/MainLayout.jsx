@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { onboardingApi, communityApi, feedApi } from '../../services/api';
+import { onboardingApi, communityApi, feedApi, inboxApi } from '../../services/api';
 import { Navbar } from '../home/Navbar';
 import { LeftSidebar, DESK_METADATA_MAP } from '../home/LeftSidebar';
 import { CreatePostModal } from '../home/CreatePostModal';
+import { InboxDrawer } from '../home/InboxDrawer';
 
 export const MainLayout = () => {
   const { user, updateUser } = useAuth();
@@ -15,8 +16,24 @@ export const MainLayout = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [mobileBarsHidden, setMobileBarsHidden] = useState(false);
-  const [hasUnreadInbox, setHasUnreadInbox] = useState(true);
+  const [hasUnreadInbox, setHasUnreadInbox] = useState(false);
   const [mobileInboxActive, setMobileInboxActive] = useState(false);
+
+  useEffect(() => {
+    const userId = user?.id || user?._id;
+    if (!userId) return;
+    let active = true;
+    Promise.all([
+      inboxApi.getNotifications().catch(() => ({ unreadCount: 0 })),
+      inboxApi.getConversations().catch(() => ({ unreadCount: 0 })),
+    ]).then(([nRes, mRes]) => {
+      if (!active) return;
+      setHasUnreadInbox((nRes?.unreadCount || 0) + (mRes?.unreadCount || 0) > 0);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?._id]);
   const lastScrollYRef = useRef(0);
   const scrollTickingRef = useRef(false);
 
@@ -346,21 +363,29 @@ export const MainLayout = () => {
     }
   };
 
-  const handleToggleSave = (id, postData) => {
+  const handleToggleSave = (idOrPost, postData) => {
+    const resolvedId = typeof idOrPost === 'object' ? (idOrPost?.id || idOrPost?._id) : idOrPost;
+    const resolvedData = typeof idOrPost === 'object' ? idOrPost : postData;
+    if (!resolvedId) return;
+
     setSavedPosts((prev) => {
-      const isAlreadySaved = prev.some((p) => (typeof p === 'string' ? p === id : p.id === id));
+      const isAlreadySaved = prev.some((p) => (typeof p === 'string' ? p === resolvedId : p.id === resolvedId));
       let updated;
       if (isAlreadySaved) {
-        updated = prev.filter((p) => (typeof p === 'string' ? p !== id : p.id !== id));
+        updated = prev.filter((p) => (typeof p === 'string' ? p !== resolvedId : p.id !== resolvedId));
       } else {
-        const item = postData || { id, title: 'Saved Article' };
+        const item = resolvedData || { id: resolvedId, title: 'Saved Article' };
         updated = [item, ...prev];
       }
-      try {
-        localStorage.setItem('newscuddle_saved_posts', JSON.stringify(updated));
-      } catch (_) {}
       return updated;
     });
+
+    const userId = user?.id || user?._id;
+    if (userId) {
+      feedApi.toggleSavePost({ postId: resolvedId }).catch((err) => {
+        console.warn('Failed to sync save toggle to MongoDB:', err);
+      });
+    }
   };
 
   // Stable identity (useCallback + functional setState) so consumers can safely list it in effect deps
@@ -649,6 +674,35 @@ export const MainLayout = () => {
           </nav>
         );
       })()}
+
+      {/* Mobile Inbox Panel when Inbox bottom tab is active */}
+      {mobileInboxActive && (
+        <div
+          className="onboarding-overlay"
+          style={{ zIndex: 90, paddingBottom: '4.5rem' }}
+          onClick={() => setMobileInboxActive(false)}
+        >
+          <div
+            className="onboarding-modal-container"
+            style={{ maxWidth: '520px', width: '94%', maxHeight: '80vh' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="onboarding-card animate-fade-in"
+              style={{ padding: '1.25rem', maxHeight: '78vh', display: 'flex', flexDirection: 'column' }}
+            >
+              <InboxDrawer
+                initialTab="notifications"
+                onClose={() => setMobileInboxActive(false)}
+                onUnreadUpdate={(stats) => {
+                  const total = (stats?.notifications || 0) + (stats?.messages || 0);
+                  setHasUnreadInbox(total > 0);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Global Universal Create Post Modal */}
       <CreatePostModal

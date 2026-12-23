@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useOutletContext, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { feedApi, userApi, formatMediaUrl } from '../services/api';
+import { feedApi, userApi, inboxApi, formatMediaUrl } from '../services/api';
 import PostMediaImage from '../components/common/PostMediaImage';
 import { RightPanel } from '../components/home/RightPanel';
 import {
@@ -429,7 +429,7 @@ export const UserProfilePage = () => {
     if (onToggleSave) {
       onToggleSave(post.id, post);
     } else {
-      feedApi.toggleSavePost(post.id).catch(() => {});
+      feedApi.toggleSavePost({ postId: post.id }).catch(() => {});
     }
     showToast(isCurrentlySaved ? 'Removed story from saved collection' : 'Saved story to bookmarks');
   };
@@ -575,8 +575,8 @@ export const UserProfilePage = () => {
       } catch (_) {}
 
       window.dispatchEvent(
-        new CustomEvent('newscuddle:follow_change', {
-          detail: { targetAuthor: targetUsername, isFollowing: isF },
+        new CustomEvent('newscuddle:author_follow_changed', {
+          detail: { author: targetUsername, isFollowing: isF },
         })
       );
     } catch (err) {
@@ -618,8 +618,8 @@ export const UserProfilePage = () => {
       } catch (_) {}
 
       window.dispatchEvent(
-        new CustomEvent('newscuddle:follow_change', {
-          detail: { targetAuthor: cleanUsername, isFollowing: isF },
+        new CustomEvent('newscuddle:author_follow_changed', {
+          detail: { author: cleanUsername, isFollowing: isF },
         })
       );
     } catch (err) {
@@ -643,16 +643,27 @@ export const UserProfilePage = () => {
   };
 
   // Handle Send Direct Message
-  const handleSendDirectMessage = (e) => {
+  const handleSendDirectMessage = async (e) => {
     e.preventDefault();
-    if (!dmText.trim()) return;
+    if (!dmText.trim() || dmSent) return;
     setDmSent(true);
-    setTimeout(() => {
+    try {
+      const res = await inboxApi.sendMessage({
+        recipientUsername: cleanUsername,
+        content: dmText.trim(),
+      });
+      if (res?.success) {
+        setDmText('');
+        setShowDirectMessageModal(false);
+        showToast(`Direct message sent to u/${cleanUsername}`);
+      } else {
+        throw new Error(res?.message || 'Failed to send direct message');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not send direct message');
+    } finally {
       setDmSent(false);
-      setDmText('');
-      setShowDirectMessageModal(false);
-      showToast(`Direct message sent to u/${cleanUsername}`);
-    }, 1000);
+    }
   };
 
   // Helper to parse bio with clickable hashtags and mentions
@@ -1138,14 +1149,17 @@ export const UserProfilePage = () => {
                     {post.summary && <p className="reddit-post-summary">{post.summary}</p>}
 
                     {/* Media Image */}
-                    {post.hasMedia && post.mediaUrl && (
-                      <div className="reddit-post-media-wrap">
-                        <PostMediaImage
-                          mediaUrl={post.mediaUrl}
-                          alt={post.title}
-                          className="reddit-post-img"
-                        />
-                      </div>
+                    {(post.mediaUrl || post.imageUrl) && (
+                      <PostMediaImage
+                        src={post.mediaUrl || post.imageUrl}
+                        alt={post.title}
+                        aspectRatio={post.aspectRatio || post.mediaAnalysis?.aspectRatioLabel}
+                        isAnimated={post.mediaType === 'gif' || post.mediaAnalysis?.isAnimated}
+                        frameCount={post.mediaAnalysis?.frameCount}
+                        caption={post.imageCaption}
+                        postDetailPath={postDetailPath}
+                        enablePreview={true}
+                      />
                     )}
 
                     {/* Post Footer Actions */}
@@ -1257,8 +1271,8 @@ export const UserProfilePage = () => {
             <div className="about-detail-row">
               <span className="detail-key">Verification Status</span>
               <span className="detail-val verified-badge-val">
-                <ShieldCheck size={14} color="#008751" />
-                <span>Platform Verified Member</span>
+                <ShieldCheck size={14} color={profileData?.isVerified ? '#008751' : '#64748b'} />
+                <span>{profileData?.isVerified ? 'Verified Account' : 'Member Account'}</span>
               </span>
             </div>
             <div className="about-detail-row">

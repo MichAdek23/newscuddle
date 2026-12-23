@@ -193,7 +193,7 @@ export const MainFeed = ({
 
       // Broadcast update across tabs and windows
       try {
-        window.dispatchEvent(new CustomEvent('newscuddle_post_updated', { detail: updated }));
+        window.dispatchEvent(new CustomEvent('newscuddle:post_updated', { detail: updated }));
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('newscuddle_feed_realtime');
           bc.postMessage({ type: 'post_updated', post: updated });
@@ -221,7 +221,7 @@ export const MainFeed = ({
 
       // Broadcast delete across tabs and windows
       try {
-        window.dispatchEvent(new CustomEvent('newscuddle_post_deleted', { detail: deletedId }));
+        window.dispatchEvent(new CustomEvent('newscuddle:post_deleted', { detail: { postId: deletedId } }));
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('newscuddle_feed_realtime');
           bc.postMessage({ type: 'post_deleted', postId: deletedId });
@@ -706,7 +706,7 @@ export const MainFeed = ({
             downvotes: res.downvotes,
             score: res.score,
           };
-          window.dispatchEvent(new CustomEvent('newscuddle_post_voted', { detail }));
+          window.dispatchEvent(new CustomEvent('newscuddle:post_voted', { detail }));
           if (typeof BroadcastChannel !== 'undefined') {
             const bc = new BroadcastChannel('newscuddle_feed_realtime');
             bc.postMessage({ type: 'post_voted', ...detail });
@@ -726,7 +726,10 @@ export const MainFeed = ({
 
   // Toggle Save handler with real MongoDB Atlas persistence
   const handleSaveToggle = async (postId, post) => {
-    if (onToggleSave) onToggleSave(postId, post);
+    if (onToggleSave) {
+      onToggleSave(postId, post);
+      return;
+    }
 
     try {
       await feedApi.toggleSavePost({ postId });
@@ -961,7 +964,7 @@ export const MainFeed = ({
             points: awardDef.points,
           },
         };
-        window.dispatchEvent(new CustomEvent('newscuddle_post_awarded', { detail }));
+        window.dispatchEvent(new CustomEvent('newscuddle:post_awarded', { detail }));
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel('newscuddle_feed_realtime');
           bc.postMessage({ type: 'post_awarded', ...detail });
@@ -2436,7 +2439,7 @@ export const MainFeed = ({
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div className="share-modal-user-avatar" title={user?.username || 'User'}>
-                  {(user?.username || 'MA').slice(0, 2).toUpperCase()}
+                  {(user?.username || user?.firstName || 'U').slice(0, 2).toUpperCase()}
                 </div>
                 <button
                   type="button"
@@ -2492,24 +2495,24 @@ export const MainFeed = ({
               </div>
             )}
 
-            {/* Direct Contacts Row (Matching Picture 2 top contact avatars) */}
+            {/* Direct Contacts Row */}
             <div className="share-direct-contacts-row">
               <button
                 type="button"
                 className="share-direct-contact-item"
                 onClick={() => handleChannelShare('gmail', shareModalPost)}
-                title="Share to your Gmail"
+                title="Share via Gmail"
               >
                 <div className="share-direct-avatar-wrapper">
                   <div className="share-direct-avatar">
-                    {(user?.username || 'MA').slice(0, 2).toUpperCase()}
+                    {(user?.username || user?.firstName || 'U').slice(0, 2).toUpperCase()}
                   </div>
                   <div className="share-direct-badge">
                     <Mail size={11} color="#ea4335" />
                   </div>
                 </div>
                 <span className="share-direct-name">
-                  {user?.name || user?.username || 'Michael Adeleke'} (You)
+                  {user?.name || user?.username || 'Email via Gmail'}
                 </span>
               </button>
 
@@ -2517,7 +2520,7 @@ export const MainFeed = ({
                 type="button"
                 className="share-direct-contact-item"
                 onClick={() => handleChannelShare('outlook', shareModalPost)}
-                title="Share to Outlook"
+                title="Share via Outlook"
               >
                 <div className="share-direct-avatar-wrapper">
                   <div className="share-direct-avatar" style={{ backgroundColor: '#e0f2fe', color: '#0369a1' }}>
@@ -2528,7 +2531,7 @@ export const MainFeed = ({
                   </div>
                 </div>
                 <span className="share-direct-name">
-                  outlook_{user?.id ? String(user.id).slice(0, 7) : 'account'}
+                  Outlook Mail
                 </span>
               </button>
             </div>
